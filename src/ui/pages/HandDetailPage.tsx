@@ -12,7 +12,9 @@ import { CardChip } from '../components/CardChip';
 import { HandForm } from '../components/HandForm';
 import type { HandListState } from '../components/HandRow';
 import { handStateFromHand } from '../components/handValidation';
-import { useStoredImageUrl } from '../hooks';
+import { handAnalysisPrompt } from '../../domain/handPrompt';
+import { useSettings, useStoredImageUrl } from '../hooks';
+import { shareForAnalysis } from '../shareHand';
 import { useMoney } from '../money';
 
 const MARKS: { tag: string; cls: string; off: string; on: string; opposite?: string }[] = [
@@ -78,6 +80,7 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
   const { fmt } = useMoney();
   const hand = useLiveQuery(() => db.hands.get(id), [db, id]);
   const url = useStoredImageUrl(hand?.imageId);
+  const settings = useSettings();
   const [zoomed, setZoomed] = useState(false);
   const [editing, setEditing] = useState(false);
   if (hand === undefined) return <p className="muted page">Cargando…</p>;
@@ -128,6 +131,19 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
           <MarkButtons hand={hand} />
           {hand.tags.some((t) => !MARK_TAGS.includes(t)) && <p className="muted">Etiquetas: {hand.tags.filter((t) => !MARK_TAGS.includes(t)).join(', ')}</p>}
           {hand.note && <p>{hand.note}</p>}
+          {settings && (
+            <button
+              type="button"
+              className="btn primary analyze"
+              onClick={async () => {
+                const image = hand.imageId ? await db.images.get(hand.imageId) : undefined;
+                const outcome = await shareForAnalysis(handAnalysisPrompt(hand, settings), image ? [{ image, name: 'mano' }] : []);
+                if (outcome === 'copied') window.alert('Copié el texto de la mano. Pégalo en un chat con la IA y adjunta la captura.');
+              }}
+            >
+              Analizar con IA
+            </button>
+          )}
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setEditing(true)}>Editar</button>
             <button
