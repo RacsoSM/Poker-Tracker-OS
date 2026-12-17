@@ -97,11 +97,12 @@ export async function updateHand(db: PtDb, id: string, values: HandValues): Prom
 }
 
 /** Pone o quita una etiqueta (p. ej. "cooler") sin tocar el resto de los datos de la mano. */
-export async function setHandTag(db: PtDb, id: string, tag: string, on: boolean): Promise<void> {
+/** `opposite`: etiqueta que no puede convivir con esta (p. ej. "bien jugada" y "mal jugada"); al poner una se quita la otra. */
+export async function setHandTag(db: PtDb, id: string, tag: string, on: boolean, opposite?: string): Promise<void> {
   await db.transaction('rw', db.hands, async () => {
     const current = await db.hands.get(id);
     if (!current) return;
-    const tags = current.tags.filter((t) => t !== tag);
+    const tags = current.tags.filter((t) => t !== tag && !(on && t === opposite));
     await db.hands.put({ ...current, tags: on ? [...tags, tag] : tags });
   });
 }

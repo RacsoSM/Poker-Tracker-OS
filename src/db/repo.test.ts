@@ -80,6 +80,15 @@ describe('repo', () => {
     expect((await db.hands.get(h.id))?.tags).toEqual(['revisar']);
   });
 
+  it('"mal jugada" y "bien jugada" se excluyen: poner una quita la otra', async () => {
+    const db = newDb();
+    const h = await addHand(db, { ...HAND, tags: ['flip', 'bien jugada'] });
+    await setHandTag(db, h.id, 'mal jugada', true, 'bien jugada');
+    expect((await db.hands.get(h.id))?.tags).toEqual(['flip', 'mal jugada']);
+    await setHandTag(db, h.id, 'mal jugada', false, 'bien jugada');
+    expect((await db.hands.get(h.id))?.tags).toEqual(['flip']);
+  });
+
   it('combina semillas y plantillas aprendidas', async () => {
     const db = newDb();
     const before = (await loadTemplates(db)).length;

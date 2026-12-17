@@ -82,6 +82,16 @@ describe('aggregate', () => {
     expect(a.coolerCny).toBe(-700);
     expect(a.coolerOrFlipCny).toBe(-400);
   });
+  it('suma aparte las manos marcadas como mal jugadas', () => {
+    const a = aggregate([], [
+      hand({ heroResultCny: -300, tags: ['mal jugada'] }),
+      hand({ kind: 'study', allin: undefined, heroResultCny: 120, tags: ['mal jugada', 'bad beat'] }),
+      hand({ kind: 'study', allin: undefined, heroResultCny: -80, tags: ['bien jugada'] }),
+    ]);
+    expect(a.badPlays).toBe(2);
+    expect(a.badPlayCny).toBe(-180);
+    expect(a.wellPlayed).toBe(1);
+  });
   it('suma aparte las manos que se volverían a jugar igual', () => {
     const a = aggregate([], [
       hand({ heroResultCny: -300, tags: ['bien jugada'] }),

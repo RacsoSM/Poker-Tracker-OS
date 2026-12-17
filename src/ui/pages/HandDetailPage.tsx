@@ -5,7 +5,7 @@ import { useDb } from '../../db/context';
 import { deleteHand, DuplicateHandError, setHandTag, updateHand } from '../../db/repo';
 import { formatCard } from '../../domain/cards';
 import { toLocalInput } from '../../domain/format';
-import { allinEv, BAD_BEAT_TAG, COOLER_TAG, FLIP_TAG, handLuck, wentToShowdown, WELL_PLAYED_TAG } from '../../domain/stats';
+import { allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, wentToShowdown, WELL_PLAYED_TAG } from '../../domain/stats';
 import type { Hand } from '../../domain/types';
 import { signClass } from '../format';
 import { CardChip } from '../components/CardChip';
@@ -15,11 +15,12 @@ import { handStateFromHand } from '../components/handValidation';
 import { useStoredImageUrl } from '../hooks';
 import { useMoney } from '../money';
 
-const MARKS = [
+const MARKS: { tag: string; cls: string; off: string; on: string; opposite?: string }[] = [
   { tag: COOLER_TAG, cls: 'cooler', off: 'Marcar como cooler', on: '❄ Es un cooler' },
   { tag: FLIP_TAG, cls: 'flip', off: 'Marcar como flip', on: '◐ Es un flip' },
   { tag: BAD_BEAT_TAG, cls: 'bad-beat', off: 'Marcar como bad beat', on: '⚡ Es un bad beat' },
-  { tag: WELL_PLAYED_TAG, cls: 'well-played', off: 'La volvería a jugar igual', on: '✓ La volvería a jugar igual' },
+  { tag: WELL_PLAYED_TAG, cls: 'well-played', off: 'La volvería a jugar igual', on: '✓ La volvería a jugar igual', opposite: BAD_PLAY_TAG },
+  { tag: BAD_PLAY_TAG, cls: 'bad-play', off: 'Mal jugada', on: '✗ Mal jugada', opposite: WELL_PLAYED_TAG },
 ];
 const MARK_TAGS = MARKS.map((m) => m.tag);
 
@@ -55,7 +56,7 @@ function MarkButtons({ hand }: { hand: Hand }) {
       {MARKS.map((m) => {
         const on = hand.tags.includes(m.tag);
         return (
-          <button key={m.tag} type="button" className={`btn mark-toggle ${m.cls}${on ? ' on' : ''}`} aria-pressed={on} onClick={() => void setHandTag(db, hand.id, m.tag, !on)}>
+          <button key={m.tag} type="button" className={`btn mark-toggle ${m.cls}${on ? ' on' : ''}`} aria-pressed={on} onClick={() => void setHandTag(db, hand.id, m.tag, !on, m.opposite)}>
             {on ? m.on : m.off}
           </button>
         );

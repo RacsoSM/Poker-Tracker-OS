@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatCard } from '../../domain/cards';
-import { isBadBeat, isCooler, isFlip, isWellPlayed } from '../../domain/stats';
+import { isBadBeat, isBadPlay, isCooler, isFlip, isWellPlayed } from '../../domain/stats';
 import type { Hand } from '../../domain/types';
 import { signClass } from '../format';
 import { useMoney } from '../money';
@@ -20,6 +20,7 @@ export function HandRow({ hand, list }: { hand: Hand; list?: string[] }) {
       {isFlip(hand) && <span className="kind flip" title="Flip" aria-label="Flip">◐</span>}
       {isBadBeat(hand) && <span className="kind bad-beat" title="Bad beat" aria-label="Bad beat">⚡</span>}
       {isWellPlayed(hand) && <span className="kind well-played" title="La volvería a jugar igual" aria-label="Bien jugada">✓</span>}
+      {isBadPlay(hand) && <span className="kind bad-play" title="Mal jugada" aria-label="Mal jugada">✗</span>}
       <span className={signClass(hand.heroResultCny)}>{fmt(hand.heroResultCny)}</span>
       <span className={`kind ${hand.kind}`}>{hand.kind === 'allin' ? 'All-in' : 'Estudio'}</span>
     </Link>

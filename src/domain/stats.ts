@@ -55,6 +55,13 @@ export function isWellPlayed(h: Hand): boolean {
   return h.tags.includes(WELL_PLAYED_TAG);
 }
 
+/** Etiqueta para las manos que el jugador reconoce que jugó mal; lo contrario de "bien jugada". */
+export const BAD_PLAY_TAG = 'mal jugada';
+
+export function isBadPlay(h: Hand): boolean {
+  return h.tags.includes(BAD_PLAY_TAG);
+}
+
 /** Etiqueta para los bad beats: el rival llegó con una mano que no debía (pagar un 4bet con T9o) y la suerte lo salvó. */
 export const BAD_BEAT_TAG = 'bad beat';
 
@@ -84,6 +91,9 @@ export interface Aggregate {
   flips: number;
   /** Suma del resultado de las manos marcadas como flip. */
   flipCny: number;
+  badPlays: number;
+  /** Suma del resultado de las manos marcadas como "mal jugada". */
+  badPlayCny: number;
   badBeats: number;
   /** Suma del resultado de las manos marcadas como bad beat. */
   badBeatCny: number;
@@ -107,6 +117,7 @@ export function aggregate(chunks: SessionChunk[], hands: Hand[]): Aggregate {
   const wellPlayedHands = hands.filter(isWellPlayed);
   const flipHands = hands.filter(isFlip);
   const badBeatHands = hands.filter(isBadBeat);
+  const badPlayHands = hands.filter(isBadPlay);
   return {
     chunks: chunks.length,
     hands: handCount,
@@ -125,6 +136,8 @@ export function aggregate(chunks: SessionChunk[], hands: Hand[]): Aggregate {
     wellPlayedCny: round2(sum(wellPlayedHands.map((h) => h.heroResultCny))),
     flips: flipHands.length,
     flipCny: round2(sum(flipHands.map((h) => h.heroResultCny))),
+    badPlays: badPlayHands.length,
+    badPlayCny: round2(sum(badPlayHands.map((h) => h.heroResultCny))),
     badBeats: badBeatHands.length,
     badBeatCny: round2(sum(badBeatHands.map((h) => h.heroResultCny))),
     coolerOrFlipCny: round2(sum(hands.filter((h) => isCooler(h) || isFlip(h)).map((h) => h.heroResultCny))),
