@@ -20,6 +20,8 @@ export function StatCards({ stats }: { stats: Aggregate }) {
     { label: 'Real − EV', value: stats.allins ? fmt(stats.luckCny) : '—', cls: signClass(stats.allins ? stats.luckCny : null) },
     // Manos que volverías a jugar igual: lo que se fue (o se ganó) jugando bien.
     { label: stats.wellPlayed ? `Bien jugadas (${stats.wellPlayed})` : 'Bien jugadas', value: stats.wellPlayed ? fmt(stats.wellPlayedCny) : '—', cls: signClass(stats.wellPlayed ? stats.wellPlayedCny : null) },
+    // Manos que reconoces que jugaste mal: lo que te costaron (o lo que ganaste de suerte con ellas).
+    { label: stats.badPlays ? `Mal jugadas (${stats.badPlays})` : 'Mal jugadas', value: stats.badPlays ? fmt(stats.badPlayCny) : '—', cls: signClass(stats.badPlays ? stats.badPlayCny : null) },
     // Las manos que marcaste como cooler o flip: cuánto se fue en ellas y cómo queda el resultado sin ellas.
     { label: stats.coolers ? `Coolers (${stats.coolers})` : 'Coolers', value: stats.coolers ? fmt(stats.coolerCny) : '—', cls: signClass(stats.coolers ? stats.coolerCny : null) },
     { label: stats.flips ? `Flips (${stats.flips})` : 'Flips', value: stats.flips ? fmt(stats.flipCny) : '—', cls: signClass(stats.flips ? stats.flipCny : null) },
