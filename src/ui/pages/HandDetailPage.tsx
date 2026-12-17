@@ -137,11 +137,11 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
               className="btn primary analyze"
               onClick={async () => {
                 const image = hand.imageId ? await db.images.get(hand.imageId) : undefined;
-                const outcome = await shareForAnalysis(handAnalysisPrompt(hand, settings), image);
-                if (outcome === 'copied') window.alert('Copié el texto de la mano. Pégalo en un chat con Claude y adjunta la captura.');
+                const outcome = await shareForAnalysis(handAnalysisPrompt(hand, settings), image ? [{ image, name: 'mano' }] : []);
+                if (outcome === 'copied') window.alert('Copié el texto de la mano. Pégalo en un chat con la IA y adjunta la captura.');
               }}
             >
-              Analizar con Claude
+              Analizar con IA
             </button>
           )}
           <div className="btn-row">

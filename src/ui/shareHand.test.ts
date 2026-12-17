@@ -15,23 +15,23 @@ describe('shareForAnalysis', () => {
   it('comparte la captura con el texto y además copia el texto', async () => {
     const share = vi.fn(async (_data: ShareData) => {});
     const { nav, writeText } = fakeNav({ share });
-    expect(await shareForAnalysis('hola', IMG, nav)).toBe('shared');
+    expect(await shareForAnalysis('hola', [{ image: IMG, name: 'mano' }, { image: IMG, name: 'mano-02' }], nav)).toBe('shared');
     expect(writeText).toHaveBeenCalledWith('hola');
     const data = share.mock.calls[0][0];
     expect(data.text).toBe('hola');
-    expect(data.files?.[0].name).toBe('mano.png');
+    expect(data.files?.map((f) => f.name)).toEqual(['mano.png', 'mano-02.png']);
   });
 
   it('si no se pueden compartir archivos, comparte solo el texto', async () => {
     const share = vi.fn(async (_data: ShareData) => {});
     const { nav } = fakeNav({ share, canShareFiles: false });
-    await shareForAnalysis('hola', IMG, nav);
+    await shareForAnalysis('hola', [{ image: IMG, name: 'mano' }], nav);
     expect(share).toHaveBeenCalledWith({ text: 'hola' });
   });
 
   it('sin menú de compartir solo copia; cancelar no es un error', async () => {
-    expect(await shareForAnalysis('hola', IMG, fakeNav({}).nav)).toBe('copied');
+    expect(await shareForAnalysis('hola', [{ image: IMG, name: 'mano' }], fakeNav({}).nav)).toBe('copied');
     const abort = vi.fn(async () => { throw new DOMException('cancelado', 'AbortError'); });
-    expect(await shareForAnalysis('hola', IMG, fakeNav({ share: abort }).nav)).toBe('cancelled');
+    expect(await shareForAnalysis('hola', [], fakeNav({ share: abort }).nav)).toBe('cancelled');
   });
 });

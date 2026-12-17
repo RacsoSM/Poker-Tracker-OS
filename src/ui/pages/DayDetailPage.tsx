@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { useDb } from '../../db/context';
 import { deleteChunk, updateChunk } from '../../db/repo';
 import { fmtDay, fmtDuration, fmtTime } from '../../domain/format';
+import { dayAnalysisPrompt, dayImageName, DAY_IMAGE_LIMIT, pickInterestingHands } from '../../domain/handPrompt';
 import { aggregate, playingDay } from '../../domain/stats';
 import type { SessionChunk } from '../../domain/types';
 import { signClass } from '../format';
@@ -13,6 +14,7 @@ import { StatCards } from '../components/StatCards';
 import { SummaryForm } from '../components/SummaryForm';
 import { useSettings, useStoredImageUrl } from '../hooks';
 import { useMoney } from '../money';
+import { shareForAnalysis, type NamedImage } from '../shareHand';
 
 function ChunkItem({ chunk }: { chunk: SessionChunk }) {
   const db = useDb();
@@ -60,6 +62,27 @@ export function DayDetailPage() {
     <section className="page">
       <h1>{fmtDay(day)}</h1>
       <StatCards stats={aggregate(chunks, hands)} />
+      {hands.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="btn primary analyze"
+            onClick={async () => {
+              const picked = pickInterestingHands(hands, settings);
+              const images: NamedImage[] = [];
+              for (const h of picked) {
+                const image = await db.images.get(h.imageId!);
+                if (image) images.push({ image, name: dayImageName(hands.indexOf(h) + 1) });
+              }
+              const outcome = await shareForAnalysis(dayAnalysisPrompt(day, chunks, hands, picked, settings), images);
+              if (outcome === 'copied') window.alert('Copié el resumen del día. Pégalo en un chat con la IA y adjunta las capturas que quieras revisar.');
+            }}
+          >
+            Analizar el día con IA
+          </button>
+          <p className="muted small">Manda el resumen de las {hands.length} manos y las capturas de las {Math.min(DAY_IMAGE_LIMIT, hands.filter((h) => h.imageId).length)} más interesantes.</p>
+        </>
+      )}
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>
       <h2>Manos ({hands.length})</h2>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { handAnalysisPrompt } from './handPrompt';
-import { DEFAULT_SETTINGS, type Hand } from './types';
+import { dayAnalysisPrompt, handAnalysisPrompt, pickInterestingHands } from './handPrompt';
+import { DEFAULT_SETTINGS, type Hand, type SessionChunk } from './types';
 
 const HAND: Hand = {
   id: 'h', handId: '1323539300829384704', playedAt: 0, heroPosition: 'BTN',
@@ -34,5 +34,37 @@ describe('handAnalysisPrompt', () => {
     expect(text).toContain('no se vio');
     expect(text).not.toContain('All-in');
     expect(text).not.toContain('Cómo la clasifiqué');
+  });
+});
+
+const at = (h: number, m = 0) => new Date(2026, 11, 17, h, m).getTime();
+const hand = (p: Partial<Hand>): Hand => ({ ...HAND, kind: 'study', allin: undefined, tags: [], note: undefined, imageId: 'img', ...p });
+
+describe('pickInterestingHands', () => {
+  it('prefiere botes grandes y manos mal jugadas o con nota; los flips preflop cuentan poco; sin captura no entra', () => {
+    const big = hand({ id: 'big', heroResultCny: -400 });
+    const bad = hand({ id: 'bad', heroResultCny: -20, tags: ['mal jugada'] });
+    const noted = hand({ id: 'noted', heroResultCny: 10, note: '¿fold?' });
+    const flip = hand({ id: 'flip', heroResultCny: -600, kind: 'allin', allin: { street: 'preflop', heroEquity: 0.45, potContested: 1200, heroInvested: 600 }, tags: ['flip'] });
+    const small = hand({ id: 'small', heroResultCny: -6 });
+    const noImage = hand({ id: 'noimg', heroResultCny: -900, imageId: undefined });
+    const picked = pickInterestingHands([small, flip, noted, bad, big, noImage], DEFAULT_SETTINGS, 4).map((h) => h.id);
+    expect(picked).toEqual(['big', 'bad', 'flip', 'noted']);
+  });
+});
+
+describe('dayAnalysisPrompt', () => {
+  it('resume el día, numera las manos por hora y dice qué captura es de cuál', () => {
+    const chunk: SessionChunk = { id: 'c', startedAt: at(20), resultCny: -300, hands: 200, durationSec: 3600, stakes: DEFAULT_SETTINGS.stakes, createdAt: 0 };
+    const late = hand({ id: 'late', playedAt: at(22, 5), heroResultCny: -250, tags: ['mal jugada'], note: 'overbet river' });
+    const early = hand({ id: 'early', playedAt: at(20, 30), heroResultCny: 40, imageId: undefined });
+    const text = dayAnalysisPrompt('2026-12-17', [chunk], [late, early], [late], DEFAULT_SETTINGS);
+    expect(text).toContain('sesión de póker del 17/12/2026');
+    expect(text).toContain('Resultado del día: -¥300.00, -150 bb en 200 manos jugadas, 01:00:00 de juego, -75.00 bb/100.');
+    expect(text).toContain('Mis marcas: mal jugadas 1 (-¥250.00).');
+    expect(text).toContain('#1 20:30 · BTN · A♠K♠');
+    expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -¥250.00, -125 bb · mal jugada · nota: overbet river · captura: mano-02');
+    expect(text).not.toMatch(/#1 .*captura/);
+    expect(text).toContain('Adjunto la captura de 1 mano;');
   });
 });
