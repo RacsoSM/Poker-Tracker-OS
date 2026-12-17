@@ -18,6 +18,7 @@ function StatCells({ s }: { s: Aggregate }) {
       <td className={signClass(s.coolers ? s.coolerCny : null)}>{s.coolers ? fmt(s.coolerCny) : '—'}</td>
       <td className={signClass(s.flips ? s.flipCny : null)}>{s.flips ? fmt(s.flipCny) : '—'}</td>
       <td className={signClass(s.badBeats ? s.badBeatCny : null)}>{s.badBeats ? fmt(s.badBeatCny) : '—'}</td>
+      <td className={signClass(s.badPlays ? s.badPlayCny : null)}>{s.badPlays ? fmt(s.badPlayCny) : '—'}</td>
       <td className={signClass(withoutCoolers)}>{withoutCoolers === null ? '—' : fmt(withoutCoolers)}</td>
       <td className={signClass(withoutBoth)}>{withoutBoth === null ? '—' : fmt(withoutBoth)}</td>
       <td className={signClass(withoutAll)}>{withoutAll === null ? '—' : fmt(withoutAll)}</td>
@@ -37,7 +38,7 @@ export function DaysTable({ days, total }: { days: DayStats[]; total: Aggregate 
         <thead>
           <tr>
             <th className="sticky">Fecha</th><th>Tramos</th><th>Manos</th><th>Tiempo</th><th>Resultado</th>
-            <th>Coolers</th><th>Flips</th><th>Bad beats</th><th>Sin coolers</th><th>Sin coolers ni flips</th><th>Sin coolers, flips ni bad beats</th>
+            <th>Coolers</th><th>Flips</th><th>Bad beats</th><th>Mal jugadas</th><th>Sin coolers</th><th>Sin coolers ni flips</th><th>Sin coolers, flips ni bad beats</th>
             <th>{symbol}/h</th><th>bb/100</th><th>All-ins</th><th>Real − EV</th>
           </tr>
         </thead>

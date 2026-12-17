@@ -60,6 +60,26 @@ describe('DaysTable', () => {
     expect(cells[head.indexOf('Sin coolers, flips ni bad beats')]).toHaveTextContent('-¥50.00');
   });
 
+  it('suma por día las manos marcadas como mal jugadas', () => {
+    const base: Omit<Hand, 'id' | 'handId' | 'heroResultCny' | 'tags'> = {
+      playedAt: 0, heroPosition: 'BTN', heroCards: [{ rank: 'J', suit: 's' }, { rank: 'J', suit: 'd' }], board: [], kind: 'study', createdAt: 0,
+    };
+    const hands: Hand[] = [
+      { ...base, id: 'a', handId: '1', heroResultCny: -250, tags: ['mal jugada'] },
+      { ...base, id: 'b', handId: '2', heroResultCny: 40, tags: ['mal jugada', 'flip'] },
+      { ...base, id: 'c', handId: '3', heroResultCny: -500, tags: ['bien jugada'] },
+    ];
+    const day: DayStats = { day: '2026-09-25', ...aggregate([chunk], hands) };
+    const empty: DayStats = { day: '2026-09-24', ...aggregate([chunk], []) };
+    render(<MemoryRouter><DaysTable days={[day, empty]} total={aggregate([chunk], hands)} /></MemoryRouter>);
+    const rows = screen.getAllByRole('row');
+    const col = within(rows[0]).getAllByRole('columnheader').map((th) => th.textContent).indexOf('Mal jugadas');
+    expect(within(rows[1]).getAllByRole('cell')[col]).toHaveTextContent('-¥210.00');
+    expect(within(rows[1]).getAllByRole('cell')[col]).toHaveClass('neg');
+    expect(within(rows[2]).getAllByRole('cell')[col]).toHaveTextContent('—');
+    expect(within(rows[3]).getAllByRole('cell')[col]).toHaveTextContent('-¥210.00'); // fila Total
+  });
+
   it('en USD convierte los importes con el cambio de los ajustes; bb/100 no cambia', async () => {
     const db = new PtDb(`t-${crypto.randomUUID()}`);
     await saveSettings(db, { ...DEFAULT_SETTINGS, displayCurrency: 'USD', cnyPerUsd: 6.5 });
