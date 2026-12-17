@@ -80,7 +80,7 @@ export function DayDetailPage() {
           >
             Analizar el día con IA
           </button>
-          <p className="muted small">Manda el resumen de las {hands.length} manos y las capturas de las {Math.min(DAY_IMAGE_LIMIT, hands.filter((h) => h.imageId).length)} más interesantes.</p>
+          <p className="muted small">Manda el resumen de las {hands.length} manos y las capturas de las {Math.min(DAY_IMAGE_LIMIT, hands.filter((h) => h.imageId).length)} más interesantes. El resumen va como archivo analisis.txt y también queda copiado, por si la app no lo recibe.</p>
         </>
       )}
       <h2>Tramos ({chunks.length})</h2>

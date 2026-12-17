@@ -8,7 +8,8 @@ export interface NamedImage { image: StoredImage; name: string }
 
 /**
  * Abre el menú de compartir del teléfono con las capturas y el texto, para mandarlos a la app de Claude (o a cualquier otra).
- * El texto se copia además al portapapeles: algunas apps, al recibir una imagen, descartan el texto que la acompaña.
+ * Algunas apps (la de Claude, entre ellas), al recibir imágenes, descartan el texto que las acompaña: por eso el texto
+ * viaja también como archivo `analisis.txt` adjunto, y se copia al portapapeles.
  * Sin menú de compartir (p. ej. en el ordenador) solo se copia el texto.
  */
 export async function shareForAnalysis(text: string, images: NamedImage[], nav: Navigator = navigator): Promise<ShareOutcome> {
@@ -18,7 +19,14 @@ export async function shareForAnalysis(text: string, images: NamedImage[], nav: 
     // sin permiso de portapapeles: se comparte igual
   }
   const files = images.map(({ image, name }) => new File([toBlob(image.bytes, image.mime)], `${name}.${image.mime.split('/')[1] ?? 'png'}`, { type: image.mime }));
-  const data: ShareData = files.length && nav.canShare?.({ files }) ? { files, text } : { text };
+  const withText = [new File([text], 'analisis.txt', { type: 'text/plain' }), ...files];
+  const data: ShareData = !files.length
+    ? { text }
+    : nav.canShare?.({ files: withText })
+      ? { files: withText, text }
+      : nav.canShare?.({ files })
+        ? { files, text }
+        : { text };
   if (!nav.share) return 'copied';
   try {
     await nav.share(data);
