@@ -38,7 +38,19 @@ function analysisFormat(s: Settings): string[] {
     '  3. Qué decisiones estuvieron bien y cuáles mal, y por qué (rangos, odds, tamaños). Señala la acción que causa el conflicto: la decisión clave de la mano.',
     '  4. Qué hice y qué debía haber hecho en esa decisión, con los tamaños en bb.',
     '  5. Resultado en bb y la conclusión en una línea.',
-    '  6. Puntuación del 1 al 10 de cómo jugué la mano (10 = perfecta), con una frase de por qué. Puntúa mis decisiones, no el resultado: un cooler bien jugado que perdí puede ser un 10, y una mano mal jugada que gané por suerte, un 3.',
+    '  6. Puntuación del 1 al 10 de mis decisiones, no del resultado. Empieza en 10 y baja solo por errores concretos:',
+    '     - 10: sin correcciones, o solo hay alternativas igual de válidas.',
+    '     - 9: un ajuste menor, por ejemplo de tamaño.',
+    '     - 7-8: un error pequeño, o una decisión discutible con una opción mejor.',
+    '     - 5-6: un error claro en una decisión importante.',
+    '     - 1-4: un error grave o varios errores claros.',
+    '     Si la nota es menor de 10, escribe: "Descuento: [calle], hice [X bb], mejor [Y bb], porque [motivo]". Si no puedes completar esa frase, la nota es 10.',
+    '  Reglas para puntuar:',
+    '  - Júzgame con lo que yo sabía en ese momento: el rango del rival, no sus cartas reveladas. La suerte y los outs no cambian la nota.',
+    '  - Separa "error" de "alternativa válida". Una alternativa no baja puntos.',
+    '  - Si una mano trae mi razonamiento, evalúalo: di si mi lectura era razonable antes de puntuar. No me des la razón por sistema.',
+    '  - No subas notas por amabilidad: si hay un error, dilo y descuéntalo.',
+    '  - Antes de la tabla final, revisa que cada nota coincida con los puntos 3 y 4 y que errores parecidos tengan descuentos parecidos.',
   ];
 }
 
@@ -63,7 +75,7 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   }
   if (marks.length) lines.push(`Cómo la clasifiqué: ${marks.join(', ')}.`);
   if (otherTags.length) lines.push(`Etiquetas: ${otherTags.join(', ')}.`);
-  if (hand.note) lines.push(`Mi nota: ${hand.note}`);
+  if (hand.note) lines.push(`Mi razonamiento: ${hand.note}`);
   if (hand.tags.includes(REVIEW_TAG)) lines.push(REVIEW_WARNING);
   lines.push(
     '',
@@ -143,7 +155,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     if (h.kind === 'allin' && h.allin) parts.push(`all-in ${h.allin.street} ${Math.round(h.allin.heroEquity * 100)}%, EV ${bbs(allinEv(h.allin), s)}`);
     const marks = h.tags.map((t) => (t === REVIEW_TAG ? 'lectura dudosa' : MARK_LABELS[t] ?? t));
     if (marks.length) parts.push(marks.join(', '));
-    if (h.note) parts.push(`nota: ${h.note}`);
+    if (h.note) parts.push(`mi razonamiento: ${h.note}`);
     if (inBatch.has(h.id)) parts.push(`captura: ${dayImageName(i + 1)}`);
     lines.push(parts.join(' · '));
   });
@@ -163,7 +175,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     '',
     ...analysisFormat(s),
     '',
-    `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb y su puntuación, con la nota media; luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
+    `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb, su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—"), con la nota media; luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
   );
   return lines.join('\n');
 }

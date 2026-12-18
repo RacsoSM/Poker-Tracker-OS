@@ -23,7 +23,7 @@ describe('handAnalysisPrompt', () => {
     expect(text).toContain('Cómo la clasifiqué: flip, la volvería a jugar igual.');
     expect(text).not.toContain('Etiquetas: revisar');
     expect(text).toContain('la app leyó la captura automáticamente y no estaba segura de algún dato');
-    expect(text).toContain('Mi nota: pagué el shove del BB');
+    expect(text).toContain('Mi razonamiento: pagué el shove del BB');
     expect(text).toContain('Puntuación del 1 al 10');
   });
 
@@ -87,10 +87,16 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('Resultado del día: -150 bb (-¥300.00) en 200 manos jugadas, 01:00:00 de juego, -75.00 bb/100.');
     expect(text).toContain('Mis marcas: mal jugadas 1 (-125 bb).');
     expect(text).toContain('#1 20:30 · BTN · A♠K♠');
-    expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · nota: overbet river · captura: mano-02');
+    expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · mi razonamiento: overbet river · captura: mano-02');
     expect(text).toContain('Desglosa las manos una por una');
-    expect(text).toContain('6. Puntuación del 1 al 10 de cómo jugué la mano');
-    expect(text).toContain('haz una tabla con el número de cada mano analizada, su resultado en bb y su puntuación');
+    expect(text).toContain('6. Puntuación del 1 al 10 de mis decisiones, no del resultado. Empieza en 10');
+    expect(text).toContain('Descuento: [calle], hice [X bb], mejor [Y bb], porque [motivo]');
+    expect(text).toContain('Si no puedes completar esa frase, la nota es 10.');
+    expect(text).toContain('el rango del rival, no sus cartas reveladas');
+    expect(text).toContain('Una alternativa no baja puntos.');
+    expect(text).toContain('Si una mano trae mi razonamiento, evalúalo');
+    expect(text).toContain('revisa que cada nota coincida con los puntos 3 y 4');
+    expect(text).toContain('su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—")');
     expect(text).not.toMatch(/#1 .*captura/);
     expect(text).toContain('Adjunto la captura de la mano #2; cada archivo se llama como el número de la lista (mano-02 es la #2).');
     expect(text).toContain('Analiza esa mano a fondo.');
