@@ -3,6 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { fmtDay, fmtMoney } from '../../domain/format';
 import { aggregate, allinSeries, cumulativeResult, groupByDay, type Period } from '../../domain/stats';
 import { PeriodFilter } from '../components/PeriodFilter';
+import { StartingHandsSection } from '../components/StartingHandsSection';
 import { StatCards } from '../components/StatCards';
 import { useMoney } from '../money';
 import { usePeriodData } from './DaysPage';
@@ -73,6 +74,8 @@ export function ChartsPage() {
           </LineChart>
         </ResponsiveContainer>
       )}
+
+      <StartingHandsSection hands={d.hands} bbCny={d.settings.stakes.bb} />
     </section>
   );
 }
