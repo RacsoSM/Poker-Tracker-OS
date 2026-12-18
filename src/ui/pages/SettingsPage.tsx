@@ -5,6 +5,7 @@ import { saveSettings } from '../../db/repo';
 import { parseDecimal } from '../../domain/format';
 import { dayKey } from '../../domain/stats';
 import type { Settings } from '../../domain/types';
+import { RecalcSection } from '../components/RecalcSection';
 import { SyncSection } from '../components/SyncSection';
 import { saveFile } from '../download';
 import { useSettings } from '../hooks';
@@ -154,6 +155,8 @@ export function SettingsPage() {
           }}
         />
       </label>
+
+      <RecalcSection settings={settings} />
 
       <h2>Almacenamiento</h2>
       {persisted === false ? (
