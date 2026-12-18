@@ -11,11 +11,31 @@ const MARK_LABELS: Record<string, string> = {
   [BAD_PLAY_TAG]: 'mal jugada',
 };
 
-/** Importe en CNY, con su equivalente en USD si el jugador ve la app en dólares, y en ciegas grandes. */
-function money(cny: number, s: Settings): string {
-  const usd = s.displayCurrency === 'USD' ? ` (${fmtMoney(cny, { currency: 'USD', cnyPerUsd: s.cnyPerUsd })})` : '';
+/** Importe en ciegas grandes, con signo. */
+function bbs(cny: number, s: Settings, signed = true): string {
   const bb = round2(cny / s.stakes.bb);
-  return `${fmtCny(cny)}${usd}, ${bb > 0 ? '+' : ''}${bb} bb`;
+  return `${signed && bb > 0 ? '+' : ''}${bb} bb`;
+}
+
+/** Importe en ciegas grandes y, entre paréntesis, en CNY (y USD si el jugador ve la app en dólares). */
+function money(cny: number, s: Settings): string {
+  const usd = s.displayCurrency === 'USD' ? `, ${fmtMoney(cny, { currency: 'USD', cnyPerUsd: s.cnyPerUsd })}` : '';
+  return `${bbs(cny, s)} (${fmtCny(cny)}${usd})`;
+}
+
+/** Cómo se quiere el análisis, igual para una mano que para las manos de un día. */
+function analysisFormat(s: Settings): string[] {
+  const { bb, straddle } = s.stakes;
+  return [
+    'Cómo quiero el análisis:',
+    `- Háblame siempre en big blinds (bb): apuestas, botes, stacks y resultados. 1 bb = ¥${bb}; el straddle es de ${round2(straddle / bb)} bb. No uses yuanes ni dólares.`,
+    '- Desglosa las manos una por una y, en cada una, sigue este orden:',
+    '  1. Qué tenía el rival: sus cartas si se ven en la captura (no las recuerdo); si no se ven, su rango probable según cómo jugó.',
+    '  2. La acción calle por calle (preflop, flop, turn, river): qué hice yo y qué hizo el rival, con los tamaños en bb.',
+    '  3. Qué decisiones estuvieron bien y cuáles mal, y por qué (rangos, odds, tamaños). Señala la acción que causa el conflicto: la decisión clave de la mano.',
+    '  4. Qué hice y qué debía haber hecho en esa decisión, con los tamaños en bb.',
+    '  5. Resultado en bb y la conclusión en una línea.',
+  ];
 }
 
 /** Texto para pedirle a Claude que analice la mano: los datos que guarda la app y lo que se quiere de la respuesta. */
@@ -34,7 +54,7 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   if (hand.kind === 'allin' && hand.allin) {
     const a = hand.allin;
     lines.push(
-      `All-in en ${a.street} con ${Math.round(a.heroEquity * 100)}% de equity: bote ${fmtCny(a.potContested).replace('+', '')}, puse ${fmtCny(a.heroInvested).replace('+', '')}, EV ${fmtCny(allinEv(a))}, suerte ${fmtCny(handLuck(hand))}.`,
+      `All-in en ${a.street} con ${Math.round(a.heroEquity * 100)}% de equity: bote ${bbs(a.potContested, s, false)}, puse ${bbs(a.heroInvested, s, false)}, EV ${bbs(allinEv(a), s)}, suerte ${bbs(handLuck(hand), s)}.`,
     );
   }
   if (marks.length) lines.push(`Cómo la clasifiqué: ${marks.join(', ')}.`);
@@ -42,7 +62,9 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   if (hand.note) lines.push(`Mi nota: ${hand.note}`);
   lines.push(
     '',
-    'Revisa la acción calle por calle según la captura. Dime qué decisiones fueron correctas y cuáles no, qué habrías hecho tú en cada punto y por qué (rangos, tamaños de apuesta, odds). Si clasifiqué mal la mano (por ejemplo, la llamé cooler y no lo es), dímelo. Si falta información en la captura, pregúntamela.',
+    ...analysisFormat(s),
+    '',
+    'Si clasifiqué mal la mano (por ejemplo, la llamé cooler y no lo es), dímelo. Si falta información en la captura, pregúntamela.',
   );
   return lines.join('\n');
 }
@@ -81,13 +103,13 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     `Juego: No Limit Hold'em rápido, ciegas ¥${sb}/¥${bb} con straddle de ¥${straddle}. Mi nombre en la mesa es "${s.heroName}".`,
     `Resultado del día: ${money(a.resultCny, s)} en ${a.hands} manos jugadas, ${fmtDuration(a.durationSec)} de juego, ${fmtNum(a.bbPer100, 2)} bb/100.`,
   ];
-  if (a.allins) lines.push(`All-ins con equity: ${a.allins}; suerte (real − EV) ${money(a.luckCny, s)}.`);
+  if (a.allins) lines.push(`All-ins con equity: ${a.allins}; suerte (real − EV) ${bbs(a.luckCny, s)}.`);
   const marked = [
-    a.coolers && `coolers ${a.coolers} (${fmtCny(a.coolerCny)})`,
-    a.flips && `flips ${a.flips} (${fmtCny(a.flipCny)})`,
-    a.badBeats && `bad beats ${a.badBeats} (${fmtCny(a.badBeatCny)})`,
-    a.badPlays && `mal jugadas ${a.badPlays} (${fmtCny(a.badPlayCny)})`,
-    a.wellPlayed && `bien jugadas ${a.wellPlayed} (${fmtCny(a.wellPlayedCny)})`,
+    a.coolers && `coolers ${a.coolers} (${bbs(a.coolerCny, s)})`,
+    a.flips && `flips ${a.flips} (${bbs(a.flipCny, s)})`,
+    a.badBeats && `bad beats ${a.badBeats} (${bbs(a.badBeatCny, s)})`,
+    a.badPlays && `mal jugadas ${a.badPlays} (${bbs(a.badPlayCny, s)})`,
+    a.wellPlayed && `bien jugadas ${a.wellPlayed} (${bbs(a.wellPlayedCny, s)})`,
   ].filter(Boolean);
   if (marked.length) lines.push(`Mis marcas: ${marked.join(', ')}.`);
   lines.push('', `Manos guardadas (${sorted.length}), en orden:`);
@@ -97,9 +119,9 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
       h.heroPosition,
       h.heroCards.map(formatCard).join(''),
       `tablero ${h.board.map(formatCard).join(' ') || '—'}`,
-      money(h.heroResultCny, s) + (wentToShowdown(h) ? ', showdown' : ''),
+      bbs(h.heroResultCny, s) + (wentToShowdown(h) ? ', showdown' : ''),
     ];
-    if (h.kind === 'allin' && h.allin) parts.push(`all-in ${h.allin.street} ${Math.round(h.allin.heroEquity * 100)}%, EV ${fmtCny(allinEv(h.allin))}`);
+    if (h.kind === 'allin' && h.allin) parts.push(`all-in ${h.allin.street} ${Math.round(h.allin.heroEquity * 100)}%, EV ${bbs(allinEv(h.allin), s)}`);
     const marks = h.tags.map((t) => MARK_LABELS[t] ?? t);
     if (marks.length) parts.push(marks.join(', '));
     if (h.note) parts.push(`nota: ${h.note}`);
@@ -111,7 +133,10 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     attached.length
       ? `Adjunto ${attached.length === 1 ? 'la captura de 1 mano' : `las capturas de ${attached.length} manos`}; cada archivo se llama como el número de la lista (${dayImageName(1)} es la #1).`
       : 'No adjunto capturas.',
-    'Elige las 3 a 5 manos más interesantes para revisar (decisiones dudosas, botes grandes, las que marqué como mal jugadas) y dime por qué las elegiste. Analízalas calle por calle con las capturas: qué decisiones fueron correctas, cuáles no y qué habrías hecho tú (rangos, tamaños, odds). Los coolers y flips preflop solo coméntalos si hay algo que revisar. Si quieres ver una mano de la que no adjunté captura, pídemela por su número.',
+    'Elige las 3 a 5 manos más interesantes para revisar (decisiones dudosas, botes grandes, las que marqué como mal jugadas) y dime por qué las elegiste. Los coolers y flips preflop solo coméntalos si hay algo que revisar. Si quieres ver una mano de la que no adjunté captura, pídemela por su número.',
+    '',
+    ...analysisFormat(s),
+    '',
     'Al final, dime qué patrones o errores repetidos ves en el día y en qué debería enfocarme.',
   );
   return lines.join('\n');
