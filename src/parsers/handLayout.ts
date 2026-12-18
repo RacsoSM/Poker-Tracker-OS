@@ -19,7 +19,12 @@ export interface HandLayout {
   // El móvil junta ciegas y pre-flop en una sola columna: ambas comparten rect y filas.
   mergedBlinds: boolean;
   columns: Record<LayoutColumn, { rect: Rect; rows: RowBox[] }>;
-  /** Por cada fila de RIVER, si su importe está pintado en el rosa de las pérdidas. */
+  /**
+   * Columna con una fila de resultado por jugador: la última que tiene filas. Es RIVER salvo
+   * cuando la mano acaba antes (todos se retiran en el flop, por ejemplo).
+   */
+  resultColumn: LayoutColumn;
+  /** Por cada fila de la columna de resultados, si su importe está pintado en el rosa de las pérdidas. */
   riverLoss: boolean[];
   cards: LayoutCard[];
 }
@@ -101,6 +106,7 @@ export function buildHandLayout(img: RGBA, full: OcrWord[], templates: RankTempl
       return [col, found];
     }),
   ) as HandLayout['columns'];
+  const resultColumn = [...LAYOUT_COLUMNS].reverse().find((c) => columns[c].rows.length > 0) ?? 'river';
   return {
     width: img.width,
     height: img.height,
@@ -108,7 +114,8 @@ export function buildHandLayout(img: RGBA, full: OcrWord[], templates: RankTempl
     headerBottom: header.bottom,
     mergedBlinds: header.mergedBlinds,
     columns,
-    riverLoss: columns.river.rows.map((row) => rowIsLoss(img, columns.river.rect, row)),
+    resultColumn,
+    riverLoss: columns[resultColumn].rows.map((row) => rowIsLoss(img, columns[resultColumn].rect, row)),
     cards,
   };
 }

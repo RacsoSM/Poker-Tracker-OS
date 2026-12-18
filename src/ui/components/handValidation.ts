@@ -26,8 +26,9 @@ export function handStateFromDraft(d: HandDraft): HandFormState {
     handId: d.handId ?? '', playedAt: d.playedAt, heroPosition: d.heroPosition,
     heroCards: d.heroCards.map((c) => ({ ...c })), board: d.board.map((c) => ({ ...c })),
     heroResultCny: d.heroResultCny, kind: d.kind, allin: d.allin ? { ...d.allin } : { ...EMPTY_ALLIN },
-    // Lo que leyó el analizador de la captura; si no pudo, se supone showdown cuando se vio el river.
-    showdown: d.kind === 'allin' || (d.showdown ?? d.board.length === 5), tags: '', note: '',
+    // Lo que leyó el analizador de las acciones de la captura. Si no pudo, no se supone nada por
+    // ver el board completo: queda sin marcar para que lo decida quien guarda la mano.
+    showdown: d.kind === 'allin' || d.showdown === true, tags: '', note: '',
   };
 }
 

@@ -1,4 +1,4 @@
-import { inferPot } from '../domain/allin';
+import { allinFromActions, inferPot, type ActionVerb, type BlindPost, type HandActions, type PlayerAction } from '../domain/allin';
 import { positionFromPreflopIndex } from '../domain/positions';
 import type { Position, Rank, SizeClass, Street, Suit } from '../domain/types';
 import type { Rect } from '../image/rgba';
@@ -44,7 +44,8 @@ const RESULT_ROW_TOLERANCE = 0.06;
 const MAX_BLIND_ROWS = 4;
 // Para el showdown: quién se retira, quién apuesta y quién paga. "No ir" sale a veces como una
 // sola palabra ("Noir", "Nair") y a veces como dos.
-const FOLD = /^(fold|noir|nair)$/i;
+// "Fold" sale a veces como "fod" o "foid".
+const FOLD = /^(f[o0][il1]?d|noir|nair)$/i;
 const AGGRESSION = /^(bet|raise|all-?in|allin|apostar|subir)$/i;
 const CALL = /^(call|[it]?gualar)$/i;
 const SIGNED_RESULT = /^[+-]\s*(CN)?[¥Y]?\s*\d/;
@@ -95,8 +96,8 @@ const rowHeight = (row: RowBox) => row.y1 - row.y0;
 // La columna RIVER empieza con las acciones del river, si las hubo, y acaba con una fila por
 // jugador con su resultado. Esas últimas son el bloque final de filas igual de altas y sin verbo.
 function resultRows(ocr: HandOcr, layout: HandLayout): RowBox[] {
-  const rows = layout.columns.river.rows;
-  const words = columnWords(ocr, layout, 'river');
+  const rows = layout.columns[layout.resultColumn].rows;
+  const words = columnWords(ocr, layout, layout.resultColumn);
   let end = rows.length;
   // Una fila cortada por el borde inferior de la captura no es un jugador completo.
   if (end >= 2 && rows[end - 1].y1 >= layout.height - 2 && rowHeight(rows[end - 1]) < rowHeight(rows[end - 2]) * (1 - RESULT_ROW_TOLERANCE)) end--;
@@ -131,32 +132,113 @@ function rowAction(ws: OcrWord[]): RowAction {
 function heroFoldsInRow(ws: OcrWord[], heroName: string): boolean {
   const name = ws.find((w) => nameMatches(w.text, heroName));
   if (!name) return false;
-  const verb = /^(fold|noir|nair|no|call|[it]?gualar|bet|raise|all-?in|allin|apostar|subir|check|pasar)$/i;
+  const verb = /^(f[o0][il1]?d|noir|nair|no|call|[it]?gualar|bet|raise|all-?in|allin|apostar|subir|check|pasar)$/i;
   const first = ws.filter((w) => cy(w) > cy(name) && verb.test(w.text)).sort((a, b) => cy(a) - cy(b))[0];
   return first !== undefined && (FOLD.test(first.text) || /^no$/i.test(first.text));
 }
 
-// El héroe llega a showdown si se vio el river, no se retiró en ninguna calle y el river no acabó
-// con todos retirándose ante una apuesta. Antes bastaba con ver 5 cartas en el board, pero el
-// board sale completo aunque el héroe se haya retirado o se haya llevado el bote sin enseñar.
-function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[], boardLength: number): boolean | null {
-  if (boardLength < 5) return false;
+// Cuántos "Fold" / "No ir" hay en una fila. Normalmente uno, pero en el móvil el detector junta
+// a veces a varios jugadores en una sola fila. Las dos pasadas leen la misma fila: vale la que más vea.
+function foldsInRow(passes: OcrWord[][], row: RowBox): number {
+  return Math.max(
+    ...passes.map((ws) => {
+      const inThis = ws.filter((w) => inRow(w, row));
+      const single = inThis.filter((w) => FOLD.test(w.text)).length;
+      const pairs = Math.min(inThis.filter((w) => /^no$/i.test(w.text)).length, inThis.filter((w) => /^ir$/i.test(w.text)).length);
+      return single + pairs;
+    }),
+  );
+}
+
+// Filas de acción de una columna (sin las de resultado del river; sin repetir las de ciegas y
+// pre-flop cuando el móvil las funde en una sola columna).
+function actionRows(layout: HandLayout, col: LayoutColumn, results: RowBox[]): RowBox[] {
+  if (col === 'blinds' && layout.mergedBlinds) return [];
+  const rows = layout.columns[col].rows;
+  return col === layout.resultColumn ? rows.filter((r) => !results.includes(r)) : rows;
+}
+
+// Hay showdown si al acabar la mano quedan dos o más jugadores sin retirarse y el héroe es uno
+// de ellos. Se decide con los "Fold" de las acciones: ni las cartas visibles (las del héroe se ven
+// siempre y a veces también las de quien se retiró) ni que el board tenga 5 cartas dicen nada.
+// Cada jugador se retira como mucho una vez, así que los que quedan son las filas de resultado
+// (una por jugador) menos los "Fold" que se vean.
+function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): boolean | null {
+  let folds = 0;
   for (const col of LAYOUT_COLUMNS) {
-    const words = columnWords(ocr, layout, col);
-    const rows = col === 'river' ? layout.columns.river.rows.filter((r) => !results.includes(r)) : layout.columns[col].rows;
-    for (const row of rows) {
+    const passes = columnPasses(ocr, layout, col);
+    const words = passes.flat();
+    for (const row of actionRows(layout, col, results)) {
       if (heroFoldsInRow(words.filter((w) => inRow(w, row)), heroName)) return false;
+      folds += foldsInRow(passes, row);
     }
   }
   if (results.length === 0) return null;
-  const riverWords = columnWords(ocr, layout, 'river');
-  const actions = layout.columns.river.rows
-    .filter((r) => !results.includes(r))
-    .map((row) => rowAction(riverWords.filter((w) => inRow(w, row))))
-    .filter((a) => a !== null);
-  const lastAggression = actions.lastIndexOf('aggression');
-  if (lastAggression < 0) return true;
-  return actions.slice(lastAggression + 1).includes('call');
+  return results.length - folds >= 2;
+}
+
+const BLINDS_LABEL = /^(blinds|ciegas)$/i;
+
+function verbOf(ws: OcrWord[]): ActionVerb | null {
+  const a = rowAction(ws);
+  return a === 'aggression' ? 'raise' : a;
+}
+
+// El nombre es la primera línea de la fila. La pasada por columna lo lee mejor.
+function rowPlayer(passes: OcrWord[][], row: RowBox, heroName: string): { player: string; hero: boolean } {
+  const lines = passes.map((ws) => readingOrder(ws.filter((w) => inRow(w, row))));
+  const firstLine = (ws: OcrWord[]) => ws.filter((w) => ws.length > 0 && Math.abs(cy(w) - cy(ws[0])) <= Math.max(1, ws[0].y1 - ws[0].y0) * 0.6);
+  const hero = lines.some((ws) => firstLine(ws).some((w) => nameMatches(w.text, heroName)));
+  const name = firstLine(lines[1]).map((w) => w.text).join('') || firstLine(lines[0]).map((w) => w.text).join('');
+  return { player: name, hero };
+}
+
+function rowAmount(passes: OcrWord[][], row: RowBox): number | null {
+  const [full, column] = passes.map((ws) => {
+    const v = parseMoneyText(readingOrder(ws.filter((w) => inRow(w, row))).map((w) => w.text).join(' '));
+    return v === null ? null : Math.abs(v);
+  });
+  // A una pasada se le escapa a veces el punto decimal ("¥100" por "¥1.00").
+  if (full !== null && column !== null && Math.abs(column - full * 100) < 0.5) return full;
+  return column ?? full;
+}
+
+// El bote al empezar cada calle va encima de su columna, entre la cabecera y la primera fila.
+function streetPot(ocr: HandOcr, layout: HandLayout, col: LayoutColumn): number | null {
+  const { rect, rows } = layout.columns[col];
+  const bottom = rows[0]?.y0 ?? layout.headerBottom + 120;
+  const ws = ocr.full.filter((w) => cx(w) >= rect.x && cx(w) < rect.x + rect.w && cy(w) > layout.headerBottom && cy(w) < bottom);
+  const v = parseMoneyText(readingOrder(ws).map((w) => w.text).join(' '));
+  return v === null ? null : Math.abs(v);
+}
+
+/** Las acciones de la mano leídas de las columnas: ciegas, lo que hace cada jugador en cada calle y el bote del river. */
+export function parseActions(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): HandActions {
+  const blindPasses = columnPasses(ocr, layout, 'blinds');
+  const nBlinds = layout.mergedBlinds ? blindRowCount(blindPasses, layout.columns.blinds.rows) : layout.columns.blinds.rows.length;
+  const blinds: BlindPost[] = [];
+  for (const row of layout.columns.blinds.rows.slice(0, nBlinds)) {
+    if (blindPasses.flat().some((w) => inRow(w, row) && BLINDS_LABEL.test(w.text))) continue;
+    const amount = rowAmount(blindPasses, row);
+    if (amount === null) continue;
+    blinds.push({ ...rowPlayer(blindPasses, row, heroName), amount });
+  }
+  const streets = (['preflop', 'flop', 'turn', 'river'] as const).map((col) => {
+    const passes = columnPasses(ocr, layout, col);
+    let rows = actionRows(layout, col, results);
+    if (col === 'preflop' && layout.mergedBlinds) rows = rows.slice(nBlinds);
+    const out: PlayerAction[] = [];
+    for (const row of rows) {
+      const verb = verbOf(passes.flat().filter((w) => inRow(w, row)));
+      // La etiqueta "All-in" debajo de la acción.
+      if (!verb) continue;
+      const ws = passes.flat().filter((w) => inRow(w, row));
+      const allIn = ws.some((w) => /^all-?in\.?$/i.test(w.text));
+      out.push({ ...rowPlayer(passes, row, heroName), verb, amount: verb === 'call' || verb === 'raise' ? rowAmount(passes, row) : null, allIn });
+    }
+    return out;
+  });
+  return { blinds, streets, riverPot: streetPot(ocr, layout, 'river') };
 }
 
 function heroRowIndex(words: OcrWord[], rows: RowBox[], heroName: string): number {
@@ -180,8 +262,8 @@ function rowMoney(words: OcrWord[]): RowMoney {
 // Con `loss` (el color del importe, ver `rowIsLoss`) el signo sale del color y no del OCR,
 // y la confianza es solo la de las cifras.
 function riverRowMoney(ocr: HandOcr, layout: HandLayout, row: RowBox, loss?: boolean): { value: number | null; conf: number } {
-  const fromColumn = rowMoney(ocr.columns.river.filter((w) => inRow(w, row)));
-  const rect = layout.columns.river.rect;
+  const fromColumn = rowMoney(ocr.columns[layout.resultColumn].filter((w) => inRow(w, row)));
+  const rect = layout.columns[layout.resultColumn].rect;
   const fromFull = rowMoney(ocr.full.filter((w) => inRect(w, rect) && inRow(w, row)));
   const sign = (v: number) => (loss === undefined ? v : loss ? -Math.abs(v) : Math.abs(v));
   const same = (a: number | null, b: number | null) => a !== null && b !== null && sign(a) === sign(b);
@@ -285,9 +367,9 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
   // Si ninguna fila sale en rosa, el color no dice nada (el escritorio no lo usa): manda el OCR.
   const colored = layout.riverLoss.some(Boolean);
   const riverMoney = results.map((row) =>
-    riverRowMoney(ocr, layout, row, colored ? layout.riverLoss[layout.columns.river.rows.indexOf(row)] : undefined),
+    riverRowMoney(ocr, layout, row, colored ? layout.riverLoss[layout.columns[layout.resultColumn].rows.indexOf(row)] : undefined),
   );
-  const heroRiver = heroRowIndex(columnWords(ocr, layout, 'river'), results, heroName);
+  const heroRiver = heroRowIndex(columnWords(ocr, layout, layout.resultColumn), results, heroName);
   const heroMoney = heroRiver >= 0 ? riverMoney[heroRiver] : null;
   const heroResultCny = heroMoney?.value ?? null;
   const balanced = riverBalances(riverMoney);
@@ -322,7 +404,9 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
           .filter((_, i) => i !== heroRiver)
           .map((m) => m.value)
           .filter((v): v is number => v !== null);
-        const inf = inferPot(heroResultCny, others, equityPlayers);
+        // El bote y la inversión salen de las acciones; los netos de los demás solo como último
+        // recurso (con seguro o bote dividido dan un bote que no es).
+        const inf = allinFromActions(parseActions(ocr, layout, heroName, results)) ?? { ...inferPot(heroResultCny, others, equityPlayers), ambiguous: true };
         allin = { street, heroEquity, potContested: inf.potContested, heroInvested: inf.heroInvested };
         if (inf.ambiguous) uncertain.add('allin');
       }
@@ -330,7 +414,7 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
     break;
   }
 
-  const showdown = allin ? true : deriveShowdown(ocr, layout, heroName, results, board.length);
+  const showdown = allin ? true : deriveShowdown(ocr, layout, heroName, results);
 
   return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, uncertain: [...uncertain], glyphs };
 }

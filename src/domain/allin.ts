@@ -2,7 +2,10 @@ import { round2 } from './format';
 
 export interface AllinInference { heroInvested: number; potContested: number; ambiguous: boolean }
 
-// Spec §4.2: bote e inversión a partir de los resultados netos de la columna RIVER.
+// Respaldo para cuando no se pueden leer las acciones del héroe: bote e inversión a partir de los
+// resultados netos de la columna RIVER (spec §4.2). Sale mal con seguro de all-in (el neto del
+// rival ya trae lo que cobró) y con botes divididos (la mayor pérdida puede ser de alguien que se
+// retiró), así que lo que devuelve queda siempre en duda.
 export function inferPot(heroResult: number, others: number[], equityPlayers: number): AllinInference {
   const losses = others.filter((r) => r < 0).map((r) => -r);
   const winners = others.filter((r) => r > 0);
@@ -19,4 +22,133 @@ export function inferPot(heroResult: number, others: number[], equityPlayers: nu
   const missingWinner = heroResult < 0 && winners.length === 0;
   const ambiguous = equityPlayers > 2 || Math.abs(heroResult) < 0.005 || positiveCount > 1 || heroInvested === 0 || missingWinner;
   return { heroInvested: round2(heroInvested), potContested: round2(potContested), ambiguous };
+}
+
+export type ActionVerb = 'fold' | 'check' | 'call' | 'raise';
+
+/**
+ * Una fila de acción de la captura. `player` es el nombre tal como lo leyó el OCR (puede venir mal).
+ * `allIn`: la fila lleva debajo la etiqueta "All-in".
+ */
+export interface PlayerAction { player: string; hero: boolean; verb: ActionVerb; amount: number | null; allIn?: boolean }
+export interface BlindPost { player: string; hero: boolean; amount: number }
+
+export interface HandActions {
+  /** Ciegas y straddle: lo que cada uno lleva puesto al empezar el pre-flop. */
+  blinds: BlindPost[];
+  /** Acciones de pre-flop, flop, turn y river, en orden. */
+  streets: PlayerAction[][];
+  /** Bote al empezar el river (el importe sobre la columna RIVER), si se leyó. */
+  riverPot: number | null;
+}
+
+const HERO = '\u0000hero';
+const EPS = 0.02;
+
+// Dos lecturas del mismo nombre en filas distintas. Los nombres chinos salen distintos casi en
+// cada fila; si se confunden dos jugadores, la suma de aportaciones no cuadra con el bote y
+// el cálculo por jugador se descarta.
+function sameName(a: string, b: string): boolean {
+  return a.length >= 2 && a === b;
+}
+
+function keyOf(p: { player: string; hero: boolean }, i: number): string {
+  if (p.hero) return HERO;
+  const k = p.player.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return k.length >= 2 ? k : `\u0000row${i}`;
+}
+
+/**
+ * Lo que mete cada jugador en cada calle. "Raise X" (y "Bet X") es lo que el jugador lleva puesto
+ * en esa calle en total; "Call X" es solo lo que añade. Las ciegas cuentan como lo puesto al
+ * empezar el pre-flop. Devuelve, por calle, cuánto lleva cada jugador.
+ */
+function streetTotals(a: HandActions): Map<string, number>[] {
+  let row = 0;
+  return a.streets.map((actions, s) => {
+    const totals = new Map<string, number>();
+    const find = (p: { player: string; hero: boolean }) => {
+      const k = keyOf(p, row++);
+      if (p.hero || totals.has(k)) return k;
+      for (const existing of totals.keys()) if (sameName(existing, k)) return existing;
+      return k;
+    };
+    if (s === 0) {
+      for (const b of a.blinds) {
+        const k = find(b);
+        totals.set(k, (totals.get(k) ?? 0) + b.amount);
+      }
+    }
+    for (const act of actions) {
+      if (act.amount === null || (act.verb !== 'call' && act.verb !== 'raise')) continue;
+      const k = find(act);
+      const prev = totals.get(k) ?? 0;
+      const level = Math.max(0, ...totals.values());
+      let next: number;
+      if (act.verb === 'raise') next = Math.max(prev, act.amount);
+      // "Call X" con la etiqueta "All-in" es lo que el jugador lleva en la calle en total (se queda
+      // sin fichas, a menudo por menos de la apuesta). Sin la etiqueta, X es lo que añade. Un call
+      // nunca pasa de la apuesta más alta: si sumando se pasaría, X ya era el total.
+      else if (act.allIn) next = Math.max(prev, Math.min(act.amount, level || act.amount));
+      else if (level > 0 && prev + act.amount > level + EPS) next = act.amount <= level + EPS ? Math.max(prev, act.amount) : level;
+      // Un call sin "All-in" iguala la apuesta más alta: si sumando no llega es que no se reconoció
+      // al jugador en su fila anterior (el nombre salió distinto).
+      else next = Math.max(prev + act.amount, level);
+      totals.set(k, next);
+    }
+    return totals;
+  });
+}
+
+/** Lo que el héroe metió en la mano según sus propias acciones, ciegas y straddle incluidos; null si no aparece en ninguna. */
+export function heroInvestedFromActions(a: HandActions): number | null {
+  if (!a.blinds.some((b) => b.hero) && !a.streets.some((s) => s.some((x) => x.hero))) return null;
+  return round2(streetTotals(a).reduce((x, m) => x + (m.get(HERO) ?? 0), 0));
+}
+
+// Si el que más metió en una calle no tiene quien le iguale, el exceso se le devuelve.
+function capUncalled(street: Map<string, number>): Map<string, number> {
+  const sorted = [...street.entries()].sort((x, y) => y[1] - x[1]);
+  if (sorted.length < 2) return street;
+  const out = new Map(street);
+  out.set(sorted[0][0], Math.min(sorted[0][1], sorted[1][1]));
+  return out;
+}
+
+const total = (c: Map<string, number>) => [...c.values()].reduce((x, y) => x + y, 0);
+
+/**
+ * Bote e inversión del héroe para el EV de un all-in a partir de las acciones de la mano:
+ *   EV = equity × bote − invertido_héroe
+ * `heroInvested` es todo lo que el héroe metió (ciegas incluidas) menos lo que se le devuelva por
+ * no tener quien le iguale. `potContested` es la suma de los botes en los que participa el héroe:
+ * en cada calle entra de cada jugador como mucho lo mismo que puso el héroe (el resto va a botes
+ * laterales o se le devuelve a quien no tuvo quien le igualara). Nunca se usan los resultados
+ * netos de los demás: el seguro de un rival no cambia el bote.
+ *
+ * Se cuenta calle a calle porque los nombres se leen mal y el mismo jugador sale con nombres
+ * distintos en cada columna. El bote del river (que la sala da con lo no igualado incluido) es la
+ * referencia: se le resta lo que queda fuera de los botes del héroe. Si la suma de lo apostado no
+ * cuadra con ese bote (se confundió a alguien o faltó una fila), el resultado queda en duda.
+ */
+export function allinFromActions(a: HandActions): AllinInference | null {
+  if (heroInvestedFromActions(a) === null) return null;
+  const streets = streetTotals(a);
+  const capped = streets.map(capUncalled);
+  const heroAt = (i: number) => capped[i].get(HERO) ?? 0;
+  const hero = capped.reduce((x, _, i) => x + heroAt(i), 0);
+  // Lo de cada calle que entra en los botes del héroe.
+  const inHeroPots = streets.map((m, i) => [...m.values()].reduce((y, v) => y + Math.min(v, heroAt(i)), 0));
+  const raw = streets.map(total);
+  const beforeRiver = raw.slice(0, 3).reduce((x, y) => x + y, 0);
+  const cappedBeforeRiver = capped.slice(0, 3).reduce((x, m) => x + total(m), 0);
+  if (a.riverPot === null) {
+    return { heroInvested: round2(hero), potContested: round2(inHeroPots.reduce((x, y) => x + y, 0)), ambiguous: true };
+  }
+  const consistent = Math.abs(beforeRiver - a.riverPot) <= EPS || Math.abs(cappedBeforeRiver - a.riverPot) <= EPS;
+  // Si la sala no incluyó lo no igualado en el bote, ya está restado.
+  const pot0 = Math.abs(cappedBeforeRiver - a.riverPot) <= EPS && Math.abs(beforeRiver - a.riverPot) > EPS ? cappedBeforeRiver : beforeRiver;
+  const outside = pot0 - inHeroPots.slice(0, 3).reduce((x, y) => x + y, 0);
+  const pot = a.riverPot - outside + (inHeroPots[3] ?? 0);
+  return { heroInvested: round2(hero), potContested: round2(pot), ambiguous: !consistent };
 }
