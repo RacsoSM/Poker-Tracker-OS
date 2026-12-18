@@ -96,7 +96,7 @@ export function HandForm({ initial, uncertain = [], onSave, onCancel, cancelLabe
         <input value={s.tags} onChange={(e) => set('tags', e.target.value)} />
       </label>
       <label className="field">
-        <span>Notas</span>
+        <span>Notas / mi razonamiento (opcional: qué rango le puse al rival y por qué decidí así)</span>
         <textarea value={s.note} onChange={(e) => set('note', e.target.value)} rows={3} />
       </label>
       {error && <p role="alert" className="warning">{error}</p>}
