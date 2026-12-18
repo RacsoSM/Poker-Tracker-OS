@@ -58,6 +58,10 @@ describe('autoHandValues', () => {
   it('mano leída entera: lista para guardar sin formulario ni etiquetas', () => {
     expect(autoHandValues(read)).toMatchObject({ heroPosition: 'SB', heroResultCny: -123, kind: 'study', showdown: true, tags: [] });
   });
+  it('respeta el showdown leído de la captura aunque el board esté completo', () => {
+    expect(autoHandValues({ ...read, showdown: false })?.showdown).toBe(false);
+    expect(autoHandValues({ ...read, showdown: null })?.showdown).toBe(true);
+  });
   it('con algún dato en duda: se guarda igual, con la etiqueta "revisar"', () => {
     expect(autoHandValues({ ...read, uncertain: ['allin'] })?.tags).toEqual([REVIEW_TAG]);
   });

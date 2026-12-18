@@ -2,11 +2,12 @@
 // Cada mano guardada trae su captura y los valores que el usuario dejó (ya corregidos): esa es
 // la verdad. Uso:
 //   npx tsx scripts/eval-backup.ts <carpeta-del-respaldo> <salida.jsonl> [shard] [shards]
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodePng } from '../src/image/rgba';
 import { analyzeFile, type IncomingFile } from '../src/import/pipeline';
-import { createOcrEngine } from '../src/ocr/engine';
+import { createOcrEngine, type OcrEngine } from '../src/ocr/engine';
 import { nodeOcrPaths } from '../src/ocr/nodePaths';
 import { glyphFromString, GLYPH_VERSION, type RankTemplate } from '../src/vision/glyph';
 import { loadSeedTemplates } from '../src/vision/seeds';
@@ -29,7 +30,22 @@ const templates: RankTemplate[] = [
 const card = (c: PartialCard | { rank: string | null; suit: string | null } | undefined) => (c ? `${c.rank ?? '?'}${c.suit ?? '?'}` : '--');
 const cards = (cs: (PartialCard | undefined)[]) => cs.map(card).join('');
 
-const engine = await createOcrEngine(nodeOcrPaths());
+// Con OCR_CACHE=<carpeta> se guarda lo que lee Tesseract: volver a medir tras tocar solo las
+// reglas tarda segundos en vez de veinte minutos.
+const real = await createOcrEngine(nodeOcrPaths());
+const cacheDir = process.env.OCR_CACHE;
+if (cacheDir) mkdirSync(cacheDir, { recursive: true });
+const engine: OcrEngine = {
+  async recognize(image, mode) {
+    if (!cacheDir) return real.recognize(image, mode);
+    const f = join(cacheDir, createHash('sha1').update(image).digest('hex') + '-' + mode + '.json');
+    if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
+    const words = await real.recognize(image, mode);
+    writeFileSync(f, JSON.stringify(words));
+    return words;
+  },
+  terminate: () => real.terminate(),
+};
 writeFileSync(out, '');
 const hands = data.hands.filter((h: { imageId?: string }) => h.imageId && images.has(h.imageId));
 for (let i = shard; i < hands.length; i += shards) {
@@ -53,6 +69,7 @@ for (let i = shard; i < hands.length; i += shards) {
         result: d.heroResultCny,
         handKind: d.kind,
         allin: d.allin,
+        showdown: d.showdown,
         uncertain: d.uncertain,
       };
     }
@@ -66,7 +83,7 @@ for (let i = shard; i < hands.length; i += shards) {
       image: h.imageId,
       w: a_width(bytes),
       ms: Date.now() - t0,
-      truth: { position: h.heroPosition, cards: cards(h.heroCards), board: cards(h.board), result: h.heroResultCny, handKind: h.kind, allin: h.allin ?? null },
+      truth: { position: h.heroPosition, cards: cards(h.heroCards), board: cards(h.board), result: h.heroResultCny, handKind: h.kind, allin: h.allin ?? null, showdown: h.showdown ?? null },
       got: row,
     }) + '\n',
   );

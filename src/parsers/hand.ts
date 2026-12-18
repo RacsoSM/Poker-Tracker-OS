@@ -4,7 +4,7 @@ import type { Position, Rank, SizeClass, Street, Suit } from '../domain/types';
 import type { Rect } from '../image/rgba';
 import type { OcrWord } from '../ocr/types';
 import type { RowBox } from '../vision/rows';
-import type { HandLayout, LayoutCard, LayoutColumn } from './handLayout';
+import { LAYOUT_COLUMNS, type HandLayout, type LayoutCard, type LayoutColumn } from './handLayout';
 import { AMOUNT, CURRENCY, isNegativeSign, parseAmount, SIGN } from './money';
 import { nameMatches } from './names';
 import { readingOrder } from './words';
@@ -24,6 +24,8 @@ export interface HandDraft {
   heroResultCny: number | null;
   kind: 'allin' | 'study';
   allin: AllinDraft | null;
+  /** Si el héroe llegó a showdown según las acciones de la captura; null si no se pudo leer. */
+  showdown: boolean | null;
   uncertain: HandField[];
   glyphs: GlyphRef[];
 }
@@ -40,6 +42,12 @@ const RIVER_ACTION = /^(fold|check|call|bet|raise|all-?in|allin|noir|nair|pasar|
 // si lleva la etiqueta "All-in").
 const RESULT_ROW_TOLERANCE = 0.06;
 const MAX_BLIND_ROWS = 4;
+// Para el showdown: quién se retira, quién apuesta y quién paga. "No ir" sale a veces como una
+// sola palabra ("Noir", "Nair") y a veces como dos.
+const FOLD = /^(fold|noir|nair)$/i;
+const AGGRESSION = /^(bet|raise|all-?in|allin|apostar|subir)$/i;
+const CALL = /^(call|[it]?gualar)$/i;
+const SIGNED_RESULT = /^[+-]\s*(CN)?[¥Y]?\s*\d/;
 // "STR" del straddle; el OCR lee a veces "5TR".
 const STR = /^[S5]TR$/i;
 const PCT = /^(\d{1,3})%$/;
@@ -52,7 +60,7 @@ export function emptyHandDraft(): HandDraft {
   return {
     handId: null, playedAt: null, heroPosition: null,
     heroCards: [{ ...EMPTY_CARD }, { ...EMPTY_CARD }], board: [], heroResultCny: null,
-    kind: 'study', allin: null,
+    kind: 'study', allin: null, showdown: null,
     uncertain: ['heroPosition', 'heroCards', 'heroResultCny'], glyphs: [],
   };
 }
@@ -98,10 +106,57 @@ function resultRows(ocr: HandOcr, layout: HandLayout): RowBox[] {
   while (start > 0) {
     const row = rows[start - 1];
     if (Math.abs(rowHeight(row) - h) > h * RESULT_ROW_TOLERANCE) break;
-    if (words.some((w) => inRow(w, row) && RIVER_ACTION.test(w.text))) break;
+    // Un importe con signo ("+¥47.00", "-¥1.00") es de resultado: el OCR a veces lee un "Bet"
+    // en el ruido del avatar de esas filas, y eso no las convierte en acciones.
+    const ws = words.filter((w) => inRow(w, row));
+    if (ws.some((w) => RIVER_ACTION.test(w.text)) && !ws.some((w) => SIGNED_RESULT.test(w.text))) break;
     start--;
   }
   return rows.slice(start, end);
+}
+
+type RowAction = 'fold' | 'call' | 'aggression' | 'check' | null;
+
+function rowAction(ws: OcrWord[]): RowAction {
+  if (ws.some((w) => FOLD.test(w.text)) || (ws.some((w) => /^no$/i.test(w.text)) && ws.some((w) => /^ir$/i.test(w.text)))) return 'fold';
+  // "Call" con la etiqueta "All-in" debajo es un call que deja al jugador sin fichas, no una apuesta.
+  if (ws.some((w) => CALL.test(w.text))) return 'call';
+  if (ws.some((w) => AGGRESSION.test(w.text))) return 'aggression';
+  if (ws.some((w) => /^(check|pasar)$/i.test(w.text))) return 'check';
+  return null;
+}
+
+// La primera acción que aparece debajo del nombre del héroe. No basta con mirar toda la fila:
+// a veces el detector junta en una sola fila a varios jugadores y el "No ir" de otro parecería suyo.
+function heroFoldsInRow(ws: OcrWord[], heroName: string): boolean {
+  const name = ws.find((w) => nameMatches(w.text, heroName));
+  if (!name) return false;
+  const verb = /^(fold|noir|nair|no|call|[it]?gualar|bet|raise|all-?in|allin|apostar|subir|check|pasar)$/i;
+  const first = ws.filter((w) => cy(w) > cy(name) && verb.test(w.text)).sort((a, b) => cy(a) - cy(b))[0];
+  return first !== undefined && (FOLD.test(first.text) || /^no$/i.test(first.text));
+}
+
+// El héroe llega a showdown si se vio el river, no se retiró en ninguna calle y el river no acabó
+// con todos retirándose ante una apuesta. Antes bastaba con ver 5 cartas en el board, pero el
+// board sale completo aunque el héroe se haya retirado o se haya llevado el bote sin enseñar.
+function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[], boardLength: number): boolean | null {
+  if (boardLength < 5) return false;
+  for (const col of LAYOUT_COLUMNS) {
+    const words = columnWords(ocr, layout, col);
+    const rows = col === 'river' ? layout.columns.river.rows.filter((r) => !results.includes(r)) : layout.columns[col].rows;
+    for (const row of rows) {
+      if (heroFoldsInRow(words.filter((w) => inRow(w, row)), heroName)) return false;
+    }
+  }
+  if (results.length === 0) return null;
+  const riverWords = columnWords(ocr, layout, 'river');
+  const actions = layout.columns.river.rows
+    .filter((r) => !results.includes(r))
+    .map((row) => rowAction(riverWords.filter((w) => inRow(w, row))))
+    .filter((a) => a !== null);
+  const lastAggression = actions.lastIndexOf('aggression');
+  if (lastAggression < 0) return true;
+  return actions.slice(lastAggression + 1).includes('call');
 }
 
 function heroRowIndex(words: OcrWord[], rows: RowBox[], heroName: string): number {
@@ -275,5 +330,7 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
     break;
   }
 
-  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, uncertain: [...uncertain], glyphs };
+  const showdown = allin ? true : deriveShowdown(ocr, layout, heroName, results, board.length);
+
+  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, uncertain: [...uncertain], glyphs };
 }
