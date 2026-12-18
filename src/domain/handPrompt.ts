@@ -38,6 +38,7 @@ function analysisFormat(s: Settings): string[] {
     '  3. Qué decisiones estuvieron bien y cuáles mal, y por qué (rangos, odds, tamaños). Señala la acción que causa el conflicto: la decisión clave de la mano.',
     '  4. Qué hice y qué debía haber hecho en esa decisión, con los tamaños en bb.',
     '  5. Resultado en bb y la conclusión en una línea.',
+    '  6. Puntuación del 1 al 10 de cómo jugué la mano (10 = perfecta), con una frase de por qué. Puntúa mis decisiones, no el resultado: un cooler bien jugado que perdí puede ser un 10, y una mano mal jugada que gané por suerte, un 3.',
   ];
 }
 
@@ -162,7 +163,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     '',
     ...analysisFormat(s),
     '',
-    `Al final, dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
+    `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb y su puntuación, con la nota media; luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
   );
   return lines.join('\n');
 }

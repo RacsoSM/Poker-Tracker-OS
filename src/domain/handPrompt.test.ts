@@ -24,6 +24,7 @@ describe('handAnalysisPrompt', () => {
     expect(text).not.toContain('Etiquetas: revisar');
     expect(text).toContain('la app leyó la captura automáticamente y no estaba segura de algún dato');
     expect(text).toContain('Mi nota: pagué el shove del BB');
+    expect(text).toContain('Puntuación del 1 al 10');
   });
 
   it('pide hablar en bb y desglosar cada mano: rival, acción, decisión clave, qué debía hacer', () => {
@@ -88,6 +89,8 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('#1 20:30 · BTN · A♠K♠');
     expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · nota: overbet river · captura: mano-02');
     expect(text).toContain('Desglosa las manos una por una');
+    expect(text).toContain('6. Puntuación del 1 al 10 de cómo jugué la mano');
+    expect(text).toContain('haz una tabla con el número de cada mano analizada, su resultado en bb y su puntuación');
     expect(text).not.toMatch(/#1 .*captura/);
     expect(text).toContain('Adjunto la captura de la mano #2; cada archivo se llama como el número de la lista (mano-02 es la #2).');
     expect(text).toContain('Analiza esa mano a fondo.');
