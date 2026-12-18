@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayAnalysisPrompt, handAnalysisPrompt, pickInterestingHands } from './handPrompt';
+import { dayAnalysisPrompt, dayBatches, handAnalysisPrompt, rankInterestingHands } from './handPrompt';
 import { DEFAULT_SETTINGS, type Hand, type SessionChunk } from './types';
 
 const HAND: Hand = {
@@ -49,7 +49,7 @@ describe('handAnalysisPrompt', () => {
 const at = (h: number, m = 0) => new Date(2026, 11, 17, h, m).getTime();
 const hand = (p: Partial<Hand>): Hand => ({ ...HAND, kind: 'study', allin: undefined, tags: [], note: undefined, imageId: 'img', ...p });
 
-describe('pickInterestingHands', () => {
+describe('rankInterestingHands', () => {
   it('prefiere botes grandes y manos mal jugadas o con nota; los flips preflop cuentan poco; sin captura no entra', () => {
     const big = hand({ id: 'big', heroResultCny: -400 });
     const bad = hand({ id: 'bad', heroResultCny: -20, tags: ['mal jugada'] });
@@ -57,8 +57,19 @@ describe('pickInterestingHands', () => {
     const flip = hand({ id: 'flip', heroResultCny: -600, kind: 'allin', allin: { street: 'preflop', heroEquity: 0.45, potContested: 1200, heroInvested: 600 }, tags: ['flip'] });
     const small = hand({ id: 'small', heroResultCny: -6 });
     const noImage = hand({ id: 'noimg', heroResultCny: -900, imageId: undefined });
-    const picked = pickInterestingHands([small, flip, noted, bad, big, noImage], DEFAULT_SETTINGS, 4).map((h) => h.id);
-    expect(picked).toEqual(['big', 'bad', 'flip', 'noted']);
+    const ranked = rankInterestingHands([small, flip, noted, bad, big, noImage], DEFAULT_SETTINGS).map((h) => h.id);
+    expect(ranked).toEqual(['big', 'bad', 'flip', 'noted', 'small']);
+  });
+});
+
+describe('dayBatches', () => {
+  it('reparte las manos con captura en tandas: la primera con las más interesantes, cada una ordenada por hora', () => {
+    const hands = Array.from({ length: 23 }, (_, i) => hand({ id: `h${i}`, playedAt: at(20, i), heroResultCny: -(i + 1) * 10 }));
+    const batches = dayBatches([...hands, hand({ id: 'sin', imageId: undefined, heroResultCny: -999 })], DEFAULT_SETTINGS);
+    expect(batches.map((b) => b.length)).toEqual([10, 10, 3]);
+    expect(batches[0].map((h) => h.id)).toEqual(['h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22']);
+    expect(batches[2].map((h) => h.id)).toEqual(['h0', 'h1', 'h2']);
+    expect(dayBatches([hand({ imageId: undefined })], DEFAULT_SETTINGS)).toEqual([]);
   });
 });
 
@@ -67,7 +78,7 @@ describe('dayAnalysisPrompt', () => {
     const chunk: SessionChunk = { id: 'c', startedAt: at(20), resultCny: -300, hands: 200, durationSec: 3600, stakes: DEFAULT_SETTINGS.stakes, createdAt: 0 };
     const late = hand({ id: 'late', playedAt: at(22, 5), heroResultCny: -250, tags: ['mal jugada'], note: 'overbet river' });
     const early = hand({ id: 'early', playedAt: at(20, 30), heroResultCny: 40, imageId: undefined });
-    const text = dayAnalysisPrompt('2026-12-17', [chunk], [late, early], [late], DEFAULT_SETTINGS);
+    const text = dayAnalysisPrompt('2026-12-17', [chunk], [late, early], { hands: [late], index: 0, total: 1 }, DEFAULT_SETTINGS);
     expect(text).toContain('sesión de póker del 17/12/2026');
     expect(text).toContain('Resultado del día: -150 bb (-¥300.00) en 200 manos jugadas, 01:00:00 de juego, -75.00 bb/100.');
     expect(text).toContain('Mis marcas: mal jugadas 1 (-125 bb).');
@@ -75,6 +86,18 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · nota: overbet river · captura: mano-02');
     expect(text).toContain('Desglosa las manos una por una');
     expect(text).not.toMatch(/#1 .*captura/);
-    expect(text).toContain('Adjunto la captura de 1 mano;');
+    expect(text).toContain('Adjunto la captura de la mano #2; cada archivo se llama como el número de la lista (mano-02 es la #2).');
+    expect(text).toContain('Analiza esa mano a fondo.');
+    expect(text).not.toContain('tanda');
+    expect(text).toContain('patrones o errores repetidos ves en el día');
+  });
+
+  it('en una tanda de varias, dice cuál es, qué manos analizar todas y que las demás son contexto', () => {
+    const hs = [1, 2, 3, 4].map((i) => hand({ id: `h${i}`, playedAt: at(20, i) }));
+    const text = dayAnalysisPrompt('2026-12-17', [], hs, { hands: [hs[3], hs[1]], index: 1, total: 2 }, DEFAULT_SETTINGS);
+    expect(text).toContain('Esta es la tanda 2 de 2. Adjunto las capturas de 2 manos #2, #4; cada archivo se llama como el número de la lista (mano-02 es la #2).');
+    expect(text).toContain('Analiza todas esas manos, una por una y en orden, sin saltarte ninguna.');
+    expect(text).toContain('aquí úsalas solo como contexto');
+    expect(text).toContain('patrones o errores repetidos ves en estas manos');
   });
 });

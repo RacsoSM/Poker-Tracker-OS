@@ -4,9 +4,9 @@ import { useParams } from 'react-router-dom';
 import { useDb } from '../../db/context';
 import { deleteChunk, updateChunk } from '../../db/repo';
 import { fmtDay, fmtDuration, fmtTime } from '../../domain/format';
-import { dayAnalysisPrompt, dayImageName, DAY_IMAGE_LIMIT, pickInterestingHands } from '../../domain/handPrompt';
+import { dayAnalysisPrompt, dayBatches, DAY_BATCH_SIZE, dayImageName } from '../../domain/handPrompt';
 import { aggregate, playingDay } from '../../domain/stats';
-import type { SessionChunk } from '../../domain/types';
+import type { Hand, SessionChunk, Settings } from '../../domain/types';
 import { signClass } from '../format';
 import { HandRow } from '../components/HandRow';
 import { ImageThumb } from '../components/ImageThumb';
@@ -48,6 +48,49 @@ function ChunkItem({ chunk }: { chunk: SessionChunk }) {
   );
 }
 
+/** Botones para mandar las manos del día a una IA: uno por tanda, porque cada mensaje admite pocas imágenes. */
+function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: SessionChunk[]; hands: Hand[]; settings: Settings }) {
+  const db = useDb();
+  const [sent, setSent] = useState<number[]>([]);
+  const batches = dayBatches(hands, settings);
+  const withImage = batches.reduce((n, b) => n + b.length, 0);
+  const send = async (index: number) => {
+    const batch = batches[index] ?? [];
+    const images: NamedImage[] = [];
+    for (const h of batch) {
+      const image = await db.images.get(h.imageId!);
+      if (image) images.push({ image, name: dayImageName(hands.indexOf(h) + 1) });
+    }
+    const text = dayAnalysisPrompt(day, chunks, hands, { hands: batch, index, total: Math.max(batches.length, 1) }, settings);
+    const outcome = await shareForAnalysis(text, images);
+    if (outcome === 'copied') window.alert('Copié el resumen del día. Pégalo en un chat con la IA y adjunta las capturas de esta tanda.');
+    if (outcome !== 'cancelled') setSent((xs) => [...new Set([...xs, index])]);
+  };
+  return (
+    <>
+      {batches.length <= 1 ? (
+        <button type="button" className="btn primary analyze" onClick={() => void send(0)}>
+          {sent.includes(0) ? '✓ ' : ''}Analizar el día con IA
+        </button>
+      ) : (
+        <div className="btn-row">
+          {batches.map((b, i) => (
+            <button key={i} type="button" className={`btn${sent.includes(i) ? '' : ' primary'}`} onClick={() => void send(i)}>
+              {sent.includes(i) ? '✓ ' : ''}Tanda {i + 1} de {batches.length} ({b.length})
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="muted small">
+        {batches.length > 1
+          ? `Las ${withImage} manos con captura van en tandas de ${DAY_BATCH_SIZE}, de la más interesante a la menos; manda cada tanda a un chat nuevo. `
+          : `Manda el resumen de las ${hands.length} manos${withImage ? ` y las capturas de ${withImage}` : ''}. `}
+        Cada envío lleva el resumen del día como archivo analisis.txt, que también queda copiado por si la app no lo recibe.
+      </p>
+    </>
+  );
+}
+
 export function DayDetailPage() {
   const { day = '' } = useParams();
   const db = useDb();
@@ -62,27 +105,7 @@ export function DayDetailPage() {
     <section className="page">
       <h1>{fmtDay(day)}</h1>
       <StatCards stats={aggregate(chunks, hands)} />
-      {hands.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="btn primary analyze"
-            onClick={async () => {
-              const picked = pickInterestingHands(hands, settings);
-              const images: NamedImage[] = [];
-              for (const h of picked) {
-                const image = await db.images.get(h.imageId!);
-                if (image) images.push({ image, name: dayImageName(hands.indexOf(h) + 1) });
-              }
-              const outcome = await shareForAnalysis(dayAnalysisPrompt(day, chunks, hands, picked, settings), images);
-              if (outcome === 'copied') window.alert('Copié el resumen del día. Pégalo en un chat con la IA y adjunta las capturas que quieras revisar.');
-            }}
-          >
-            Analizar el día con IA
-          </button>
-          <p className="muted small">Manda el resumen de las {hands.length} manos y las capturas de las {Math.min(DAY_IMAGE_LIMIT, hands.filter((h) => h.imageId).length)} más interesantes. El resumen va como archivo analisis.txt y también queda copiado, por si la app no lo recibe.</p>
-        </>
-      )}
+      {hands.length > 0 && <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />}
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>
       <h2>Manos ({hands.length})</h2>
