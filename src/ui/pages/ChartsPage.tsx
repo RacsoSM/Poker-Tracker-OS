@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtDay, fmtMoney } from '../../domain/format';
 import { aggregate, allinSeries, cumulativeResult, groupByDay, type Period } from '../../domain/stats';
@@ -29,6 +30,7 @@ export function ChartsPage() {
       <h1>Gráficas</h1>
       <PeriodFilter value={period} onChange={setPeriod} />
       <StatCards stats={aggregate(d.chunks, d.hands)} />
+      <Link to="/graficas/manos-iniciales" className="btn">Ganancias por mano inicial (bb) →</Link>
 
       <h2>Resultado acumulado</h2>
       {cum.length === 0 ? (
