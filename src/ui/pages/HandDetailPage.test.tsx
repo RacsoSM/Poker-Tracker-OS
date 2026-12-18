@@ -51,4 +51,11 @@ describe('HandDetailPage', () => {
     await waitFor(async () => expect((await db.hands.get(second.id))?.tags).toEqual(['bien jugada', 'cooler']));
     expect(screen.queryByText(/Etiquetas:/)).toBeNull(); // las marcas tienen su botón, no se repiten como etiquetas
   });
+
+  it('marca la mano para estudiar', async () => {
+    const { db, second } = await setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar para estudiar' }));
+    await waitFor(async () => expect((await db.hands.get(second.id))?.tags).toEqual(['estudiar']));
+    expect(await screen.findByRole('button', { name: '📖 Para estudiar' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

@@ -21,7 +21,8 @@ describe('handAnalysisPrompt', () => {
     expect(text).toContain('All-in en flop con 45% de equity');
     expect(text).toContain('bote 200 bb, puse 100 bb, EV -10 bb, suerte -90 bb.');
     expect(text).toContain('Cómo la clasifiqué: flip, la volvería a jugar igual.');
-    expect(text).toContain('Etiquetas: revisar.');
+    expect(text).not.toContain('Etiquetas: revisar');
+    expect(text).toContain('la app leyó la captura automáticamente y no estaba segura de algún dato');
     expect(text).toContain('Mi nota: pagué el shove del BB');
   });
 
@@ -50,15 +51,17 @@ const at = (h: number, m = 0) => new Date(2026, 11, 17, h, m).getTime();
 const hand = (p: Partial<Hand>): Hand => ({ ...HAND, kind: 'study', allin: undefined, tags: [], note: undefined, imageId: 'img', ...p });
 
 describe('rankInterestingHands', () => {
-  it('prefiere botes grandes y manos mal jugadas o con nota; los flips preflop cuentan poco; sin captura no entra', () => {
+  it('prefiere las marcadas para estudiar, botes grandes y manos mal jugadas o con nota; los flips preflop y «revisar» no suben; sin captura no entra', () => {
+    const study = hand({ id: 'study', heroResultCny: 2, tags: ['estudiar'] });
+    const review = hand({ id: 'review', heroResultCny: -4, tags: ['revisar'] });
     const big = hand({ id: 'big', heroResultCny: -400 });
     const bad = hand({ id: 'bad', heroResultCny: -20, tags: ['mal jugada'] });
     const noted = hand({ id: 'noted', heroResultCny: 10, note: '¿fold?' });
     const flip = hand({ id: 'flip', heroResultCny: -600, kind: 'allin', allin: { street: 'preflop', heroEquity: 0.45, potContested: 1200, heroInvested: 600 }, tags: ['flip'] });
     const small = hand({ id: 'small', heroResultCny: -6 });
     const noImage = hand({ id: 'noimg', heroResultCny: -900, imageId: undefined });
-    const ranked = rankInterestingHands([small, flip, noted, bad, big, noImage], DEFAULT_SETTINGS).map((h) => h.id);
-    expect(ranked).toEqual(['big', 'bad', 'flip', 'noted', 'small']);
+    const ranked = rankInterestingHands([small, review, flip, noted, bad, study, big, noImage], DEFAULT_SETTINGS).map((h) => h.id);
+    expect(ranked).toEqual(['study', 'big', 'bad', 'flip', 'noted', 'small', 'review']);
   });
 });
 
@@ -99,5 +102,16 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('Analiza todas esas manos, una por una y en orden, sin saltarte ninguna.');
     expect(text).toContain('aquí úsalas solo como contexto');
     expect(text).toContain('patrones o errores repetidos ves en estas manos');
+    expect(text).not.toContain('quiero estudiarla');
+    expect(text).not.toContain('lectura dudosa');
+  });
+
+  it('explica las marcas «quiero estudiarla» y «lectura dudosa»', () => {
+    const hs = [hand({ id: 'a', playedAt: at(20, 1), tags: ['estudiar'] }), hand({ id: 'b', playedAt: at(20, 2), tags: ['revisar'] })];
+    const text = dayAnalysisPrompt('2026-12-17', [], hs, { hands: hs, index: 0, total: 1 }, DEFAULT_SETTINGS);
+    expect(text).toMatch(/#1 [^\n]*· quiero estudiarla · captura/);
+    expect(text).toMatch(/#2 [^\n]*· lectura dudosa · captura/);
+    expect(text).toContain('Las marcadas «quiero estudiarla» son las que más me interesan');
+    expect(text).toContain('fíate de la captura');
   });
 });
