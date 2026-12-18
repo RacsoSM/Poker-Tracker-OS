@@ -7,6 +7,7 @@ import { decodeImageFile } from '../../import/decodeImage';
 import { templatesToLearn } from '../../import/learn';
 import { analyzeFile, importedHandDraft, type Analysis, type IncomingFile } from '../../import/pipeline';
 import { manualHandId } from '../../import/syntheticId';
+import { CLIPBOARD_ERRORS, readClipboardImages } from '../../import/clipboard';
 import { takeSharedFiles } from '../../import/shared';
 import { getBrowserEngine } from '../../ocr/loader';
 import { emptyHandDraft } from '../../parsers/hand';
@@ -58,6 +59,19 @@ export function UploadPage() {
       }
     });
   }, [params]);
+
+  // Ctrl+V (o Cmd+V) en la pantalla de elegir capturas pega las imágenes del portapapeles.
+  const choosing = !current && !manual;
+  useEffect(() => {
+    if (!choosing) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData?.files.length) return;
+      e.preventDefault();
+      pick(e.clipboardData.files, 'pegaste');
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  });
 
   useEffect(() => {
     if (!current || !heroName) return;
@@ -115,15 +129,22 @@ export function UploadPage() {
     }
   }
 
-  function pick(list: FileList | null) {
-    const images = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic)$/i.test(f.name));
-    setDropNotice(list?.length && !images.length ? 'Lo que soltaste no tiene imágenes (png, jpg, webp o heic).' : null);
+  function pick(list: FileList | File[] | null, verb = 'soltaste') {
+    const all = [...(list ?? [])];
+    const images = all.filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic)$/i.test(f.name));
+    setDropNotice(all.length && !images.length ? `Lo que ${verb} no tiene imágenes (png, jpg, webp o heic).` : null);
     if (!images.length) return;
     void readFiles(images).then((f) => {
       setFinished(null);
       setQueue(f);
       setIndex(0);
     });
+  }
+
+  async function pasteFromClipboard() {
+    const read = await readClipboardImages();
+    if ('error' in read) setDropNotice(CLIPBOARD_ERRORS[read.error]);
+    else pick(read.files);
   }
 
   /** Devuelve false si el usuario decidió no guardar un tramo que parece repetido. */
@@ -202,14 +223,23 @@ export function UploadPage() {
     return (
       <section className="page">
         <h1>Subir capturas</h1>
-        <p className="muted">Elige capturas de "My stats" o manos descargadas de WPT. Puedes elegir varias a la vez.</p>
+        <p className="muted">Elige capturas de "My stats" o manos descargadas de WPT. Puedes elegir varias a la vez, o pegar con Ctrl+V la que tengas copiada.</p>
+        {/* Editable solo para que el móvil ofrezca "Pegar" al mantener pulsado; no se puede escribir en él. */}
         <div
           className={`dropzone${dragging ? ' dragging' : ''}`}
+          contentEditable
+          suppressContentEditableWarning
+          inputMode="none"
+          role="textbox"
+          aria-label="Suelta o pega aquí las capturas"
+          onBeforeInput={(e) => e.preventDefault()}
+          onPaste={(e) => { e.preventDefault(); if (!e.clipboardData.files.length) setDropNotice(CLIPBOARD_ERRORS.empty); }}
+          onKeyDown={(e) => { if (!e.ctrlKey && !e.metaKey && e.key !== 'Tab') e.preventDefault(); }}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files); }}
         >
-          Suelta aquí las capturas
+          Suelta aquí las capturas, o mantén pulsado y elige Pegar
         </div>
         {dropNotice && <p className="warning" role="alert">{dropNotice}</p>}
         <label className="btn primary">
@@ -219,7 +249,8 @@ export function UploadPage() {
         <label className="btn">
           Elegir de Drive / archivos
           <input type="file" accept="*/*" multiple hidden onChange={(e) => pick(e.target.files)} />
-        </label>
+        </label>{' '}
+        <button type="button" className="btn" onClick={() => void pasteFromClipboard()}>Pegar captura</button>
         <h2>¿Sin captura?</h2>
         <p className="muted">Escribe a mano el resultado, las manos y la duración de una sesión, o los datos de una mano.</p>
         <div className="btn-row">
