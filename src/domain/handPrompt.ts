@@ -70,7 +70,8 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
 }
 
 /** Cuántas manos (con su captura) van en cada tanda del análisis de un día: las apps de chat limitan las imágenes por mensaje. */
-export const DAY_BATCH_SIZE = 10;
+/** Chrome en Android no comparte más de 10 archivos a la vez: 9 capturas + analisis.txt. */
+export const DAY_BATCH_SIZE = 9;
 
 /**
  * Las manos con captura, de la que más pinta tiene de merecer revisión a la que menos: botes grandes, las marcadas como
