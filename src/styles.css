@@ -102,6 +102,8 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .mark-toggle.bad-play.on { border-color: #fca5a5; background: #3a1414; }
 .kind.bad-beat, .mark-toggle.bad-beat.on { color: #fdba74; }
 .mark-toggle.bad-beat.on { border-color: #fdba74; background: #3a2210; }
+.kind.study-mark, .mark-toggle.study-mark.on { color: #fde047; }
+.mark-toggle.study-mark.on { border-color: #fde047; background: #332b0a; }
 .btn.analyze { align-self: flex-start; }
 .hand-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hand-nav .btn { text-decoration: none; flex: 1; max-width: 160px; }

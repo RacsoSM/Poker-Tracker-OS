@@ -1,6 +1,6 @@
 import { formatCard } from './cards';
 import { fmtCny, fmtDay, fmtDuration, fmtMoney, fmtNum, fmtTime, round2 } from './format';
-import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, wentToShowdown, WELL_PLAYED_TAG } from './stats';
+import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, isStudy, REVIEW_TAG, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from './stats';
 import type { Hand, SessionChunk, Settings } from './types';
 
 const MARK_LABELS: Record<string, string> = {
@@ -9,7 +9,10 @@ const MARK_LABELS: Record<string, string> = {
   [BAD_BEAT_TAG]: 'bad beat',
   [WELL_PLAYED_TAG]: 'la volvería a jugar igual',
   [BAD_PLAY_TAG]: 'mal jugada',
+  [STUDY_TAG]: 'quiero estudiarla',
 };
+
+const REVIEW_WARNING = 'Ojo: la app leyó la captura automáticamente y no estaba segura de algún dato; si algo de lo que te escribo no cuadra con la captura, fíate de la captura.';
 
 /** Importe en ciegas grandes, con signo. */
 function bbs(cny: number, s: Settings, signed = true): string {
@@ -42,7 +45,7 @@ function analysisFormat(s: Settings): string[] {
 export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   const { sb, bb, straddle } = s.stakes;
   const marks = hand.tags.filter((t) => t in MARK_LABELS).map((t) => MARK_LABELS[t]);
-  const otherTags = hand.tags.filter((t) => !(t in MARK_LABELS));
+  const otherTags = hand.tags.filter((t) => !(t in MARK_LABELS) && t !== REVIEW_TAG);
   const lines = [
     'Analiza esta mano de póker que jugué. Te adjunto la captura de la repetición de la mano.',
     '',
@@ -60,6 +63,7 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   if (marks.length) lines.push(`Cómo la clasifiqué: ${marks.join(', ')}.`);
   if (otherTags.length) lines.push(`Etiquetas: ${otherTags.join(', ')}.`);
   if (hand.note) lines.push(`Mi nota: ${hand.note}`);
+  if (hand.tags.includes(REVIEW_TAG)) lines.push(REVIEW_WARNING);
   lines.push(
     '',
     ...analysisFormat(s),
@@ -75,7 +79,7 @@ export const DAY_BATCH_SIZE = 9;
 
 /**
  * Las manos con captura, de la que más pinta tiene de merecer revisión a la que menos: botes grandes, las marcadas como
- * mal jugadas, con nota o por revisar. Los coolers y flips preflop cuentan poco: ahí no hay decisiones que discutir.
+ * que quiero estudiar, las mal jugadas y las que tienen nota. Los coolers y flips preflop cuentan poco: ahí no hay decisiones que discutir.
  */
 export function rankInterestingHands(hands: Hand[], s: Settings): Hand[] {
   const score = (h: Hand) => {
@@ -83,7 +87,7 @@ export function rankInterestingHands(hands: Hand[], s: Settings): Hand[] {
     let n = Math.abs(h.heroResultCny / s.stakes.bb) * (preflopLuck ? 0.2 : 1);
     if (isBadPlay(h)) n += 100;
     if (h.note) n += 30;
-    if (h.tags.includes('revisar')) n += 30;
+    if (isStudy(h)) n += 1000;
     return n;
   };
   return hands.filter((h) => h.imageId).sort((a, b) => score(b) - score(a));
@@ -136,7 +140,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
       bbs(h.heroResultCny, s) + (wentToShowdown(h) ? ', showdown' : ''),
     ];
     if (h.kind === 'allin' && h.allin) parts.push(`all-in ${h.allin.street} ${Math.round(h.allin.heroEquity * 100)}%, EV ${bbs(allinEv(h.allin), s)}`);
-    const marks = h.tags.map((t) => MARK_LABELS[t] ?? t);
+    const marks = h.tags.map((t) => (t === REVIEW_TAG ? 'lectura dudosa' : MARK_LABELS[t] ?? t));
     if (marks.length) parts.push(marks.join(', '));
     if (h.note) parts.push(`nota: ${h.note}`);
     if (inBatch.has(h.id)) parts.push(`captura: ${dayImageName(i + 1)}`);
@@ -148,9 +152,13 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
         `${batchNumbers.length === 1 ? 'Analiza esa mano a fondo.' : 'Analiza todas esas manos, una por una y en orden, sin saltarte ninguna.'} En los coolers y flips preflop basta un análisis breve.${batch.total > 1 ? ' Las demás manos de la lista van en otras tandas: aquí úsalas solo como contexto.' : ''}`,
       ]
     : ['No adjunto capturas. Elige de la lista las manos más interesantes y analízalas con los datos que hay; si necesitas la captura de alguna, pídemela por su número.'];
+  const notes: string[] = [];
+  if (hands.some(isStudy)) notes.push('Las marcadas «quiero estudiarla» son las que más me interesan: analízalas con más detalle.');
+  if (hands.some((h) => h.tags.includes(REVIEW_TAG))) notes.push('En las de «lectura dudosa» la app no estaba segura de algún dato al leer la captura: si algo no cuadra, fíate de la captura.');
   lines.push(
     '',
     ...what,
+    ...notes,
     '',
     ...analysisFormat(s),
     '',

@@ -1,8 +1,9 @@
 import type { Card, Hand, HandValues, Position } from '../../domain/types';
 import type { AllinDraft, HandDraft, PartialCard } from '../../parsers/hand';
 
-/** Etiqueta de las manos guardadas solas con algún dato que el lector no pudo confirmar. */
-export const REVIEW_TAG = 'revisar';
+import { REVIEW_TAG } from '../../domain/stats';
+
+export { REVIEW_TAG };
 
 export interface HandFormState {
   handId: string;

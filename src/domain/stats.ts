@@ -62,6 +62,19 @@ export function isBadPlay(h: Hand): boolean {
   return h.tags.includes(BAD_PLAY_TAG);
 }
 
+/** Etiqueta para las manos que el jugador quiere estudiar o analizar a fondo. */
+export const STUDY_TAG = 'estudiar';
+
+export function isStudy(h: Hand): boolean {
+  return h.tags.includes(STUDY_TAG);
+}
+
+/**
+ * Etiqueta que pone la app a las manos que guardó sola con algún dato que el lector de capturas no pudo confirmar.
+ * Dice que la lectura puede estar mal, no que la mano sea interesante.
+ */
+export const REVIEW_TAG = 'revisar';
+
 /** Etiqueta para los bad beats: el rival llegó con una mano que no debía (pagar un 4bet con T9o) y la suerte lo salvó. */
 export const BAD_BEAT_TAG = 'bad beat';
 
