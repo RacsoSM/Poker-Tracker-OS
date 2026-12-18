@@ -15,6 +15,7 @@ import { SummaryForm } from '../components/SummaryForm';
 import { useSettings, useStoredImageUrl } from '../hooks';
 import { useMoney } from '../money';
 import { shareForAnalysis, type NamedImage } from '../shareHand';
+import { canPickFolder, saveBatchesToFolder, type FolderBatch } from '../saveToFolder';
 
 function ChunkItem({ chunk }: { chunk: SessionChunk }) {
   const db = useDb();
@@ -60,13 +61,32 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
     const stored = await db.images.bulkGet(imageIds);
     return new Map(stored.flatMap((img) => (img ? [[img.id, img] as const] : [])));
   }, [db, imageIds.join()]);
-  const send = async (index: number) => {
+  const [saved, setSaved] = useState<string>();
+  const batchContent = (index: number) => {
     const batch = batches[index] ?? [];
     const named: NamedImage[] = batch.flatMap((h) => {
       const image = images?.get(h.imageId!);
       return image ? [{ image, name: dayImageName(hands.indexOf(h) + 1) }] : [];
     });
     const text = dayAnalysisPrompt(day, chunks, hands, { hands: batch, index, total: Math.max(batches.length, 1) }, settings);
+    return { named, text };
+  };
+  const saveAll = async (chooseAgain = false) => {
+    const total = Math.max(batches.length, 1);
+    const all: FolderBatch[] = Array.from({ length: total }, (_, i) => {
+      const { named, text } = batchContent(i);
+      return { folder: total > 1 ? `${day}-tanda-${i + 1}` : day, text, images: named };
+    });
+    try {
+      const out = await saveBatchesToFolder(all, { zipName: `tandas-${day}.zip`, chooseAgain });
+      if (out.kind === 'folder') setSaved(`Guardado en ${out.root}: ${out.folders.join(', ')}. Dile a Claude que lea esa carpeta.`);
+      if (out.kind === 'zip') setSaved(`Descargué ${out.name}. Descomprímelo en tu carpeta de tandas.`);
+    } catch (e) {
+      setSaved(`No pude guardar: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  const send = async (index: number) => {
+    const { named, text } = batchContent(index);
     const outcome = await shareForAnalysis(text, named);
     if (outcome === 'copied') window.alert('Copié el resumen del día. Pégalo en un chat con la IA y adjunta las capturas de esta tanda.');
     if (outcome !== 'cancelled') setSent((xs) => [...new Set([...xs, index])]);
@@ -86,6 +106,15 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
           ))}
         </div>
       )}
+      <div className="btn-row">
+        <button type="button" className="btn" disabled={!images} onClick={() => void saveAll()}>
+          {canPickFolder() ? 'Guardar tandas en carpeta' : 'Descargar tandas (zip)'}
+        </button>
+        {canPickFolder() && (
+          <button type="button" className="btn" disabled={!images} onClick={() => void saveAll(true)}>Cambiar carpeta</button>
+        )}
+      </div>
+      {saved && <p className="small" role="status">{saved}</p>}
       <p className="muted small">
         {batches.length > 1
           ? `Las ${withImage} manos con captura van en tandas de ${DAY_BATCH_SIZE}, de la más interesante a la menos; manda cada tanda a un chat nuevo. `
