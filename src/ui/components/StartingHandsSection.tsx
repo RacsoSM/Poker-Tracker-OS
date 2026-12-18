@@ -1,12 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { fmtNum } from '../../domain/format';
-import type { Period } from '../../domain/stats';
 import { startingHandGrid, startingHandOf, statsByStartingHand, type StartingHand } from '../../domain/startingHands';
-import { HandRow } from '../components/HandRow';
-import { PeriodFilter } from '../components/PeriodFilter';
+import type { Hand } from '../../domain/types';
 import { signClass } from '../format';
-import { usePeriodData } from './DaysPage';
+import { HandRow } from './HandRow';
 
 const GRID = startingHandGrid();
 
@@ -15,25 +12,21 @@ function fmtBb(n: number): string {
   return `${n > 0 ? '+' : ''}${fmtNum(n, 1)} bb`;
 }
 
-export function StartingHandsPage() {
-  const [period, setPeriod] = useState<Period>({ kind: 'all' });
+/** Ganado o perdido en bb con cada mano inicial, para las manos del periodo que se le pasan. */
+export function StartingHandsSection({ hands, bbCny }: { hands: Hand[]; bbCny: number }) {
   const [selected, setSelected] = useState<StartingHand | null>(null);
-  const d = usePeriodData(period);
-  if (!d) return <p className="muted page">Cargando…</p>;
-  const stats = statsByStartingHand(d.hands, d.settings.stakes.bb);
+  const stats = statsByStartingHand(hands, bbCny);
   const rows = [...stats.values()].sort((a, b) => b.bb - a.bb);
   // El color más intenso es para la mano que más ganó o perdió; las demás, en proporción.
   const maxAbs = Math.max(1, ...rows.map((s) => Math.abs(s.bb)));
   const totalBb = rows.reduce((t, s) => t + s.bb, 0);
   const sel = selected ? stats.get(selected) : undefined;
-  const selHands = selected ? d.hands.filter((h) => startingHandOf(h) === selected).sort((a, b) => b.playedAt - a.playedAt) : [];
+  const selHands = selected ? hands.filter((h) => startingHandOf(h) === selected).sort((a, b) => b.playedAt - a.playedAt) : [];
   return (
-    <section className="page">
-      <p className="small"><Link to="/graficas">← Gráficas</Link></p>
-      <h1>Ganancias por mano inicial</h1>
-      <PeriodFilter value={period} onChange={(p) => { setPeriod(p); setSelected(null); }} />
+    <>
+      <h2>Ganancias por mano inicial (bb)</h2>
       <p className="muted small">
-        Cuenta solo las manos que has subido ({d.hands.length} en este periodo), en ciegas grandes de ¥{d.settings.stakes.bb}.
+        Cuenta solo las manos que has subido ({hands.length} en este periodo), en ciegas grandes de ¥{bbCny}.
         Total: <span className={signClass(totalBb)}>{fmtBb(totalBb)}</span>
       </p>
 
@@ -66,7 +59,7 @@ export function StartingHandsPage() {
 
       {selected && (
         <>
-          <h2>{selected}</h2>
+          <h3>{selected}</h3>
           {sel ? (
             <>
               <div className="stat-cards">
@@ -83,7 +76,7 @@ export function StartingHandsPage() {
         </>
       )}
 
-      <h2>Todas las manos iniciales</h2>
+      <h3>Todas las manos iniciales</h3>
       {rows.length === 0 ? (
         <p className="muted">No hay manos subidas en este periodo.</p>
       ) : (
@@ -104,6 +97,6 @@ export function StartingHandsPage() {
           </table>
         </div>
       )}
-    </section>
+    </>
   );
 }

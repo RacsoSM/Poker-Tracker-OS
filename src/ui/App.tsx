@@ -10,7 +10,6 @@ import { DaysPage } from './pages/DaysPage';
 import { HandDetailPage } from './pages/HandDetailPage';
 import { HandsPage } from './pages/HandsPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { StartingHandsPage } from './pages/StartingHandsPage';
 import { UploadPage } from './pages/UploadPage';
 import { MoneyProvider } from './money';
 import { VersionBadge } from './VersionBadge';
@@ -33,7 +32,6 @@ export function App() {
               <Route path="/dias" element={<DaysPage />} />
               <Route path="/dias/:day" element={<DayDetailPage />} />
               <Route path="/graficas" element={<ChartsPage />} />
-              <Route path="/graficas/manos-iniciales" element={<StartingHandsPage />} />
               <Route path="/manos" element={<HandsPage />} />
               <Route path="/manos/:id" element={<HandDetailPage />} />
               <Route path="/subir" element={<UploadPage />} />
