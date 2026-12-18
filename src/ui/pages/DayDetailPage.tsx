@@ -54,28 +54,33 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
   const [sent, setSent] = useState<number[]>([]);
   const batches = dayBatches(hands, settings);
   const withImage = batches.reduce((n, b) => n + b.length, 0);
+  // Las capturas se cargan antes del toque: el menú de compartir solo se abre si se pide justo al tocar el botón.
+  const imageIds = batches.flat().map((h) => h.imageId!);
+  const images = useLiveQuery(async () => {
+    const stored = await db.images.bulkGet(imageIds);
+    return new Map(stored.flatMap((img) => (img ? [[img.id, img] as const] : [])));
+  }, [db, imageIds.join()]);
   const send = async (index: number) => {
     const batch = batches[index] ?? [];
-    const images: NamedImage[] = [];
-    for (const h of batch) {
-      const image = await db.images.get(h.imageId!);
-      if (image) images.push({ image, name: dayImageName(hands.indexOf(h) + 1) });
-    }
+    const named: NamedImage[] = batch.flatMap((h) => {
+      const image = images?.get(h.imageId!);
+      return image ? [{ image, name: dayImageName(hands.indexOf(h) + 1) }] : [];
+    });
     const text = dayAnalysisPrompt(day, chunks, hands, { hands: batch, index, total: Math.max(batches.length, 1) }, settings);
-    const outcome = await shareForAnalysis(text, images);
+    const outcome = await shareForAnalysis(text, named);
     if (outcome === 'copied') window.alert('Copié el resumen del día. Pégalo en un chat con la IA y adjunta las capturas de esta tanda.');
     if (outcome !== 'cancelled') setSent((xs) => [...new Set([...xs, index])]);
   };
   return (
     <>
       {batches.length <= 1 ? (
-        <button type="button" className="btn primary analyze" onClick={() => void send(0)}>
+        <button type="button" className="btn primary analyze" disabled={!images} onClick={() => void send(0)}>
           {sent.includes(0) ? '✓ ' : ''}Analizar el día con IA
         </button>
       ) : (
         <div className="btn-row">
           {batches.map((b, i) => (
-            <button key={i} type="button" className={`btn${sent.includes(i) ? '' : ' primary'}`} onClick={() => void send(i)}>
+            <button key={i} type="button" className={`btn${sent.includes(i) ? '' : ' primary'}`} disabled={!images} onClick={() => void send(i)}>
               {sent.includes(i) ? '✓ ' : ''}Tanda {i + 1} de {batches.length} ({b.length})
             </button>
           ))}

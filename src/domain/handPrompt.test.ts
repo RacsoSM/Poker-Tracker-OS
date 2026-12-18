@@ -66,9 +66,9 @@ describe('dayBatches', () => {
   it('reparte las manos con captura en tandas: la primera con las más interesantes, cada una ordenada por hora', () => {
     const hands = Array.from({ length: 23 }, (_, i) => hand({ id: `h${i}`, playedAt: at(20, i), heroResultCny: -(i + 1) * 10 }));
     const batches = dayBatches([...hands, hand({ id: 'sin', imageId: undefined, heroResultCny: -999 })], DEFAULT_SETTINGS);
-    expect(batches.map((b) => b.length)).toEqual([10, 10, 3]);
-    expect(batches[0].map((h) => h.id)).toEqual(['h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22']);
-    expect(batches[2].map((h) => h.id)).toEqual(['h0', 'h1', 'h2']);
+    expect(batches.map((b) => b.length)).toEqual([9, 9, 5]);
+    expect(batches[0].map((h) => h.id)).toEqual(['h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22']);
+    expect(batches[2].map((h) => h.id)).toEqual(['h0', 'h1', 'h2', 'h3', 'h4']);
     expect(dayBatches([hand({ imageId: undefined })], DEFAULT_SETTINGS)).toEqual([]);
   });
 });
