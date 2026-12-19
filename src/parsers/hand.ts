@@ -406,7 +406,13 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
           .filter((v): v is number => v !== null);
         // El bote y la inversión salen de las acciones; los netos de los demás solo como último
         // recurso (con seguro o bote dividido dan un bote que no es).
-        const inf = allinFromActions(parseActions(ocr, layout, heroName, results)) ?? { ...inferPot(heroResultCny, others, equityPlayers), ambiguous: true };
+        const fallback = { ...inferPot(heroResultCny, others, equityPlayers), ambiguous: true };
+        const fromActions = allinFromActions(parseActions(ocr, layout, heroName, results));
+        // Si las acciones no cuadran con el bote y además dan algo imposible (invertir más que el
+        // bote, o perder más de lo invertido), se descartan.
+        const absurd = (r: { heroInvested: number; potContested: number }) =>
+          r.heroInvested <= 0 || r.potContested < r.heroInvested || -heroResultCny > r.heroInvested + 0.01;
+        const inf = fromActions && !(fromActions.ambiguous && absurd(fromActions)) ? fromActions : fallback;
         allin = { street, heroEquity, potContested: inf.potContested, heroInvested: inf.heroInvested };
         if (inf.ambiguous) uncertain.add('allin');
       }
