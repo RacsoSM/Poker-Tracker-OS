@@ -1,5 +1,5 @@
 import type { PtDb } from '../db/db';
-import { allinEv, REVIEW_TAG } from '../domain/stats';
+import { allinEv } from '../domain/stats';
 import type { Hand } from '../domain/types';
 import type { HandDraft } from '../parsers/hand';
 import { analyzeFile, type AnalyzeDeps } from './pipeline';
@@ -20,12 +20,12 @@ export interface RecalcChange {
 export function reanalyzedHand(h: Hand, d: HandDraft): { hand: Hand; change: RecalcChange } | null {
   let hand = h;
   const change: RecalcChange = { id: h.id, playedAt: h.playedAt, heroResultCny: h.heroResultCny };
-  if (h.kind === 'allin' && h.allin && d.allin && d.allin.potContested !== null && d.allin.heroInvested !== null) {
+  // Solo si el bote nuevo cuadra con la captura: en las capturas antiguas el lector a veces no
+  // reconoce bien las filas de acción, y un bote en duda sería peor que el guardado.
+  if (h.kind === 'allin' && h.allin && d.allin && d.allin.potContested !== null && d.allin.heroInvested !== null && !d.uncertain.includes('allin')) {
     const allin = { ...h.allin, potContested: d.allin.potContested, heroInvested: d.allin.heroInvested };
     if (allin.potContested !== h.allin.potContested || allin.heroInvested !== h.allin.heroInvested) {
-      // Si el bote nuevo no cuadra del todo con la captura, se marca para revisar.
-      const tags = d.uncertain.includes('allin') && !h.tags.includes(REVIEW_TAG) ? [...h.tags, REVIEW_TAG] : h.tags;
-      hand = { ...hand, allin, tags };
+      hand = { ...hand, allin };
       change.ev = { before: allinEv(h.allin), after: allinEv(allin) };
     }
   }

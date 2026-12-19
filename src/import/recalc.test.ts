@@ -33,8 +33,7 @@ describe('reanalyzedHand', () => {
     expect(reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.23, potContested: 350.4, heroInvested: 128.2 } }))).toBeNull();
   });
 
-  it('si el bote nuevo queda en duda, marca la mano para revisar', () => {
-    const r = reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.23, potContested: 440, heroInvested: 215.2 }, uncertain: ['allin'] }))!;
-    expect(r.hand.tags).toEqual(['cooler', 'revisar']);
+  it('si el bote nuevo queda en duda, deja el guardado', () => {
+    expect(reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.23, potContested: 440, heroInvested: 215.2 }, uncertain: ['allin'] }))).toBeNull();
   });
 });
