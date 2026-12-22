@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { canPickFolder, forgetFolder, getSavedFolder, rememberFolder, writeBatches, zipBatches, type DirHandleLike, type FolderBatch } from './saveToFolder';
+import { canPickFolder, forgetFolder, pickFolder, getSavedFolder, rememberFolder, writeBatches, zipBatches, type DirHandleLike, type FolderBatch } from './saveToFolder';
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 
@@ -73,5 +73,14 @@ describe('guardar tandas en carpeta', () => {
     expect((await getSavedFolder())?.name).toBe('tandas');
     await forgetFolder();
     expect(await getSavedFolder()).toBeUndefined();
+  });
+
+  it('el selector se abre en el Escritorio y la carpeta elegida queda recordada', async () => {
+    let opts: unknown;
+    const w = { showDirectoryPicker: async (o: unknown) => { opts = o; return { name: 'tandas' } as DirHandleLike; } };
+    expect((await pickFolder(w))?.name).toBe('tandas');
+    expect(opts).toMatchObject({ startIn: 'desktop', mode: 'readwrite' });
+    expect((await getSavedFolder())?.name).toBe('tandas');
+    await forgetFolder();
   });
 });
