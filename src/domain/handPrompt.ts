@@ -126,12 +126,13 @@ function playerNotesRequest(day: string, example: string): string[] {
   return [
     'Notas de jugadores: si en estas manos algún rival hizo algo que me convenga recordar cuando vuelva a jugar con él, pásamelo para guardarlo en mi app.',
     '- Sirve lo que revele cómo juega y me ayude a decidir contra él: un farol o un call muy ligero que enseñó, un tamaño raro, un limp o un 3-bet con una mano inesperada, demasiada pasividad. Una jugada estándar no merece nota.',
-    '- Escribe qué hizo y con qué, en una frase y en bb, y cómo aprovecharlo. Es una sola mano: no lo etiquetes como si fuera seguro.',
+    '- Escribe la nota como una tendencia general y qué hacer contra él, en dos frases cortas. Por ejemplo: "Paga con manos débiles en el straddle y hace 3-bet de más. Resúbele por valor, no de farol" o "Apuesta flop y turn y se rinde en el river. Aguántale con una pareja y ataca el river cuando pase".',
+    '- En la nota no pongas sus cartas, el tablero, los tamaños ni la secuencia de la mano: la app ya la enlaza.',
     '- Copia el nombre exactamente como sale en la captura. Si no se lee bien, no inventes: deja fuera esa nota. No hagas notas sobre mí.',
     'Termina la respuesta con este bloque de código, una línea por nota, con el número y la hora de la mano tal como salen en la lista:',
     '```',
     `${NOTES_HEADER} ${day}`,
-    `NombreDelJugador | ${example} | qué hizo y cómo aprovecharlo`,
+    `NombreDelJugador | ${example} | su tendencia y qué hacer contra él`,
     '```',
     'Si nadie merece nota, deja el encabezado y escribe debajo "ninguna".',
   ];

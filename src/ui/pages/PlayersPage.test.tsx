@@ -57,6 +57,7 @@ describe('PlayersPage', () => {
       if (pass === 1) await screen.findByText('Guardé 2 notas.');
     }
     await waitFor(async () => expect(await db.playerNotes.count()).toBe(5));
-    expect(screen.getByRole('button', { name: /Tiburon/i })).toHaveTextContent('2 notas');
+    expect(screen.getByRole('button', { name: /Tiburon/i })).toHaveTextContent(/^tiburon\(2\)$/i);
+    expect(screen.getByRole('button', { name: /Roca/ })).toHaveTextContent(/^Roca$/);
   });
 });

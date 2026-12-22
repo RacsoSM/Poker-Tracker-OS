@@ -146,7 +146,7 @@ fieldset.field label { display: flex; align-items: center; gap: 8px; min-height:
 /* Jugadores: cada nombre se despliega con sus notas. */
 .player { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .player-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.player-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.player-head strong { min-width: 0; overflow-wrap: anywhere; }
 .player > .form, .player-note { padding: 10px; border-top: 1px solid var(--border); }
 .player-note p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .player-note-foot { display: flex; align-items: center; gap: 8px; }
