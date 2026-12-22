@@ -26,7 +26,8 @@ export const canPickFolder = (w: object = window): boolean => typeof (w as Picke
 // La carpeta elegida se recuerda en una base aparte: la principal se sincroniza y un acceso a carpeta no se puede subir.
 const DB_NAME = 'poker-tracker-local';
 const STORE = 'handles';
-const KEY = 'batchFolder';
+// La clave cambió al pasar de Descargas\tandas a Escritorio\tandas: así la carpeta vieja se olvida y se vuelve a preguntar.
+const KEY = 'batchFolderDesktop';
 
 function openLocal(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -66,10 +67,10 @@ export async function forgetFolder(): Promise<void> {
   await withStore('readwrite', (s) => s.delete(KEY));
 }
 
-/** Pide al usuario la carpeta donde dejar las tandas (p. ej. Descargas\tandas) y la recuerda. */
+/** Pide al usuario la carpeta donde dejar las tandas (Escritorio\tandas): el selector se abre en el Escritorio y la recuerda. */
 export async function pickFolder(w: object = window): Promise<DirHandleLike | undefined> {
   try {
-    const dir = await (w as PickerWindow).showDirectoryPicker!({ id: 'tandas', mode: 'readwrite', startIn: 'downloads' });
+    const dir = await (w as PickerWindow).showDirectoryPicker!({ id: 'tandas-escritorio', mode: 'readwrite', startIn: 'desktop' });
     await rememberFolder(dir);
     return dir;
   } catch (e) {
