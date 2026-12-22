@@ -56,6 +56,9 @@ export interface Hand {
   createdAt: number;
 }
 
+/** Qué clase de jugador es: azul, maníaco; verde, recreacional; amarillo, regular promedio; rojo, avanzado. */
+export type PlayerColor = 'azul' | 'verde' | 'amarillo' | 'rojo';
+
 /** Algo que conviene recordar de un rival. Los jugadores no se guardan aparte: existen mientras tengan alguna nota. */
 export interface PlayerNote {
   id: string;
@@ -65,6 +68,10 @@ export interface PlayerNote {
   day?: string;
   /** `Hand.id` de la mano de la que sale, si se pudo reconocer. */
   handRef?: string;
+  /** Color que propuso la IA al escribir esta nota; ausente si no lo tenía claro. */
+  color?: PlayerColor;
+  /** Color que elegí yo para el jugador (`gris`, sin identificar). Va en todas sus notas y manda sobre el de la IA. */
+  ownColor?: PlayerColor | 'gris';
   source: 'ia' | 'manual';
   createdAt: number;
 }
