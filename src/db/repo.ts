@@ -1,6 +1,6 @@
-import { sameNote, type NoteInput } from '../domain/playerNotes';
+import { mergeNotes, playerKey, type NoteInput } from '../domain/playerNotes';
 import { playingDay } from '../domain/stats';
-import { DEFAULT_SETTINGS, type Hand, type HandValues, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
+import { DEFAULT_SETTINGS, type Hand, type HandValues, type PlayerNote, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
 import { GLYPH_VERSION, glyphFromString, type RankTemplate } from '../vision/glyph';
 import { loadSeedTemplates } from '../vision/seeds';
 import type { PtDb, StoredTemplate } from './db';
@@ -117,19 +117,32 @@ export async function deleteHand(db: PtDb, id: string): Promise<void> {
   });
 }
 
-/** Guarda las notas que no estén ya (así se puede pegar dos veces la misma respuesta). Devuelve cuántas entraron. */
+/** Guarda las notas que no estén ya (así se puede pegar dos veces la misma respuesta) y, a las que ya estaban, les pone el color que traigan. Devuelve cuántas entraron. */
 export async function addPlayerNotes(db: PtDb, notes: NoteInput[]): Promise<number> {
   return db.transaction('rw', db.playerNotes, async () => {
-    const known: NoteInput[] = await db.playerNotes.toArray();
-    const fresh: NoteInput[] = [];
-    for (const n of notes) if (![...known, ...fresh].some((x) => sameNote(x, n))) fresh.push(n);
-    await db.playerNotes.bulkAdd(fresh.map((n) => ({ ...n, id: newId(), createdAt: Date.now() })));
+    const known = await db.playerNotes.toArray();
+    const { fresh, recolored } = mergeNotes(known, notes);
+    // El color que elegí para un jugador vale también para sus notas nuevas.
+    const own = new Map(known.filter((n) => n.ownColor).map((n) => [playerKey(n.player), n.ownColor]));
+    await db.playerNotes.bulkAdd(fresh.map((n) => {
+      const ownColor = own.get(playerKey(n.player));
+      return { ...n, ...(ownColor ? { ownColor } : {}), id: newId(), createdAt: Date.now() };
+    }));
+    for (const { id, color } of recolored) await db.playerNotes.update(id, { color });
     return fresh.length;
   });
 }
 
 export async function updatePlayerNote(db: PtDb, id: string, patch: Pick<NoteInput, 'player' | 'text'>): Promise<void> {
   await db.playerNotes.update(id, patch);
+}
+
+/** Elige a mano el color de un jugador; sin `color` vuelve a mandar el de la IA. */
+export async function setPlayerColor(db: PtDb, player: string, color: PlayerNote['ownColor']): Promise<void> {
+  await db.transaction('rw', db.playerNotes, async () => {
+    const notes = (await db.playerNotes.toArray()).filter((n) => playerKey(n.player) === playerKey(player));
+    for (const n of notes) await db.playerNotes.update(n.id, { ownColor: color });
+  });
 }
 
 export async function deletePlayerNote(db: PtDb, id: string): Promise<void> {

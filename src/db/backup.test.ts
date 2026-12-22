@@ -48,7 +48,7 @@ describe('backup', () => {
 
   it('lleva las notas de jugadores; una copia antigua sin ellas no borra las que haya', async () => {
     const src = await seeded();
-    await addPlayerNotes(src, [{ player: 'Pez', text: 'Paga todo', source: 'manual' }]);
+    await addPlayerNotes(src, [{ player: 'Pez', text: 'Paga todo', source: 'manual', color: 'verde', ownColor: 'azul' }]);
     const zip = await exportBackup(src);
     const dst = newDb();
     await importBackup(dst, zip, 'merge');

@@ -60,4 +60,21 @@ describe('PlayersPage', () => {
     expect(screen.getByRole('button', { name: /Tiburon/i })).toHaveTextContent(/^tiburon\(2\)$/i);
     expect(screen.getByRole('button', { name: /Roca/ })).toHaveTextContent(/^Roca$/);
   });
+
+  it('pinta a los jugadores guardados al pegar sus notas con color, sin duplicarlas, y deja corregirlo a mano', async () => {
+    const db = await setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Pegar respuesta de Claude' }));
+    await userEvent.click(screen.getByLabelText(/Respuesta de Claude/));
+    await userEvent.paste('NOTAS DE JUGADORES\nTiburon | #3 21:15 | rojo | 3-bet ligero');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar colores' }));
+    await screen.findByText('Cambié el color de 1 jugador.');
+    const card = () => screen.getByRole('button', { name: /Tiburon/ }).parentElement;
+    await waitFor(() => expect(card()).toHaveAttribute('data-color', 'rojo'));
+    expect(await db.playerNotes.count()).toBe(3);
+    await userEvent.click(screen.getByRole('button', { name: /Tiburon/ }));
+    await userEvent.selectOptions(screen.getByLabelText('Color del jugador'), 'azul');
+    await waitFor(() => expect(card()).toHaveAttribute('data-color', 'azul'));
+    await userEvent.selectOptions(screen.getByLabelText('Color del jugador'), '');
+    await waitFor(() => expect(card()).toHaveAttribute('data-color', 'rojo'));
+  });
 });

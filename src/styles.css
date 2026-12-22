@@ -145,6 +145,12 @@ fieldset.field label { display: flex; align-items: center; gap: 8px; min-height:
 
 /* Jugadores: cada nombre se despliega con sus notas. */
 .player { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+[data-color] { background: color-mix(in srgb, var(--tint) 16%, var(--surface)); border-color: color-mix(in srgb, var(--tint) 45%, var(--border)); }
+[data-color='azul'] { --tint: #3b82f6; }
+[data-color='verde'] { --tint: #22c55e; }
+[data-color='amarillo'] { --tint: #facc15; }
+[data-color='rojo'] { --tint: #ef4444; }
+.player-color { padding: 10px; border-top: 1px solid var(--border); }
 .player-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .player-head strong { min-width: 0; overflow-wrap: anywhere; }
 .player > .form, .player-note { padding: 10px; border-top: 1px solid var(--border); }

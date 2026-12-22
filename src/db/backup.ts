@@ -34,6 +34,7 @@ const imageMetaZ = z.object({ id: z.string(), mime: z.string(), width: z.number(
 const templateZ = z.object({ id: z.string(), rank: rankZ, sizeClass: z.enum(['board', 'hole']), glyph: z.string().regex(/^[01]{384}$/), v: z.number().optional() });
 const playerNoteZ = z.object({
   id: z.string(), player: z.string(), text: z.string(), day: z.string().optional(), handRef: z.string().optional(),
+  color: z.enum(['azul', 'verde', 'amarillo', 'rojo']).optional(), ownColor: z.enum(['azul', 'verde', 'amarillo', 'rojo', 'gris']).optional(),
   source: z.enum(['ia', 'manual']), createdAt: z.number(),
 });
 const backupZ = z.object({

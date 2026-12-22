@@ -2,9 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDb } from '../../db/context';
-import { addPlayerNotes, deletePlayerNote, updatePlayerNote } from '../../db/repo';
+import { addPlayerNotes, deletePlayerNote, setPlayerColor, updatePlayerNote } from '../../db/repo';
 import { fmtDay } from '../../domain/format';
-import { findNoteHand, groupNotes, parseNotes, playerKey, sameNote, searchPlayers, type NoteInput } from '../../domain/playerNotes';
+import { findNoteHand, groupNotes, mergeNotes, parseNotes, PLAYER_COLORS, playerKey, searchPlayers, type NoteInput, type PlayerGroup } from '../../domain/playerNotes';
 import { playingDay } from '../../domain/stats';
 import type { Hand, PlayerNote, Settings } from '../../domain/types';
 import { useSafeSave } from '../components/useSafeSave';
@@ -42,7 +42,7 @@ function PasteForm({ existing, hands, settings, onDone, onCancel }: {
   existing: PlayerNote[];
   hands: Hand[];
   settings: Settings;
-  onDone: (saved: number) => void;
+  onDone: (saved: number, painted: number) => void;
   onCancel: () => void;
 }) {
   const db = useDb();
@@ -51,12 +51,13 @@ function PasteForm({ existing, hands, settings, onDone, onCancel }: {
   const { found, notes } = parseNotes(text);
   const inputs = notes.map((n): NoteInput => {
     const hand = findNoteHand(n, hands, settings.dayCutoffHour);
-    return { player: n.player, text: n.text, source: 'ia', ...(n.day ? { day: n.day } : {}), ...(hand ? { handRef: hand.id } : {}) };
+    return { player: n.player, text: n.text, source: 'ia', ...(n.color ? { color: n.color } : {}), ...(n.day ? { day: n.day } : {}), ...(hand ? { handRef: hand.id } : {}) };
   });
-  const fresh = inputs.filter((n, i) => !existing.some((x) => sameNote(x, n)) && !inputs.slice(0, i).some((x) => sameNote(x, n)));
-  const repeated = inputs.length - fresh.length;
+  const { fresh, recolored, repeated } = mergeNotes(existing, inputs);
+  const recoloredIds = new Set(recolored.map((r) => r.id));
+  const painted = new Set(existing.filter((n) => recoloredIds.has(n.id)).map((n) => playerKey(n.player))).size;
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(async () => onDone(await addPlayerNotes(db, fresh))); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(async () => onDone(await addPlayerNotes(db, inputs), painted)); }}>
       <label className="field">
         <span>Respuesta de Claude (entera o solo el bloque de notas)</span>
         <textarea rows={6} value={text} autoFocus onChange={(e) => setText(e.target.value)} />
@@ -68,14 +69,15 @@ function PasteForm({ existing, hands, settings, onDone, onCancel }: {
       )}
       {fresh.length > 0 && (
         <div className="list" aria-label="Notas encontradas">
-          {fresh.map((n, i) => <div key={i} className="list-item"><div className="grow"><strong>{n.player}</strong><div>{n.text}</div></div></div>)}
+          {fresh.map((n, i) => <div key={i} className="list-item" data-color={n.color}><div className="grow"><strong>{n.player}</strong><div>{n.text}</div></div></div>)}
         </div>
       )}
       {repeated > 0 && <p className="muted small">{repeated === 1 ? '1 nota ya estaba guardada.' : `${repeated} notas ya estaban guardadas.`}</p>}
+      {painted > 0 && <p className="muted small">{painted === 1 ? '1 jugador ya guardado cambia de color.' : `${painted} jugadores ya guardados cambian de color.`}</p>}
       {error && <p className="warning" role="alert">{error}</p>}
       <div className="btn-row">
-        <button type="submit" className="btn primary" disabled={saving || !fresh.length}>
-          {fresh.length > 1 ? `Guardar ${fresh.length} notas` : 'Guardar nota'}
+        <button type="submit" className="btn primary" disabled={saving || (!fresh.length && !painted)}>
+          {fresh.length > 1 ? `Guardar ${fresh.length} notas` : !fresh.length && painted ? 'Guardar colores' : 'Guardar nota'}
         </button>
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
       </div>
@@ -101,6 +103,20 @@ function NoteItem({ note, hasHand }: { note: PlayerNote; hasHand: boolean }) {
         <button type="button" className="btn danger" onClick={() => { if (window.confirm('¿Borrar esta nota?')) void deletePlayerNote(db, note.id); }}>Borrar</button>
       </div>
     </div>
+  );
+}
+
+function ColorField({ group }: { group: PlayerGroup }) {
+  const db = useDb();
+  return (
+    <label className="field player-color">
+      <span>Color del jugador</span>
+      <select value={group.ownColor ?? ''} onChange={(e) => void setPlayerColor(db, group.name, (e.target.value || undefined) as PlayerGroup['ownColor'])}>
+        <option value="">{group.ownColor ? 'El que diga Claude' : `El que diga Claude (${group.color ? `${group.color}, ${PLAYER_COLORS[group.color]}` : 'gris, sin identificar'})`}</option>
+        {Object.entries(PLAYER_COLORS).map(([color, label]) => <option key={color} value={color}>{color}, {label}</option>)}
+        <option value="gris">gris, sin identificar</option>
+      </select>
+    </label>
   );
 }
 
@@ -149,7 +165,13 @@ export function PlayersPage() {
           hands={data.hands}
           settings={settings}
           onCancel={() => setForm(null)}
-          onDone={(n) => { setForm(null); setMessage(n === 1 ? 'Guardé 1 nota.' : `Guardé ${n} notas.`); }}
+          onDone={(n, painted) => {
+            setForm(null);
+            setMessage([
+              (n > 0 || !painted) && (n === 1 ? 'Guardé 1 nota.' : `Guardé ${n} notas.`),
+              painted > 0 && (painted === 1 ? 'Cambié el color de 1 jugador.' : `Cambié el color de ${painted} jugadores.`),
+            ].filter(Boolean).join(' '));
+          }}
         />
       )}
       {message && <p className="small" role="status">{message}</p>}
@@ -164,11 +186,12 @@ export function PlayersPage() {
       )}
       <div className="list">
         {shown.map((g) => (
-          <div key={g.key} className="player">
+          <div key={g.key} className="player" data-color={g.color} title={g.color ? PLAYER_COLORS[g.color] : 'sin identificar'}>
             <button type="button" className="player-head" aria-expanded={open === g.key} onClick={() => setOpen(open === g.key ? null : g.key)}>
               <strong>{g.name}</strong>
               {g.notes.length > 1 && <span className="muted" title={`${g.notes.length} notas`}>({g.notes.length})</span>}
             </button>
+            {open === g.key && <ColorField group={g} />}
             {open === g.key && g.notes.map((n) => <NoteItem key={n.id} note={n} hasHand={!!n.handRef && handIds.has(n.handRef)} />)}
           </div>
         ))}
