@@ -14,7 +14,7 @@ export const playerKey = (name: string) => name.trim().normalize('NFKC').toLower
 /** Para buscar: además, sin acentos. */
 const searchKey = (s: string) => playerKey(s).normalize('NFD').replace(/\p{M}/gu, '');
 
-/** Un grupo por jugador, por orden alfabético; dentro, sus notas de la más reciente a la más antigua. */
+/** Un grupo por jugador, primero los que tienen más notas y luego por orden alfabético; dentro, sus notas de la más reciente a la más antigua. */
 export function groupNotes(notes: PlayerNote[]): PlayerGroup[] {
   const groups = new Map<string, PlayerGroup>();
   for (const n of [...notes].sort((a, b) => (b.day ?? '').localeCompare(a.day ?? '') || b.createdAt - a.createdAt)) {
@@ -23,7 +23,7 @@ export function groupNotes(notes: PlayerNote[]): PlayerGroup[] {
     if (group) group.notes.push(n);
     else groups.set(key, { key, name: n.player, notes: [n] });
   }
-  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+  return [...groups.values()].sort((a, b) => b.notes.length - a.notes.length || a.key.localeCompare(b.key));
 }
 
 /** Jugadores cuyo nombre contiene lo escrito; primero los que empiezan por ello. */

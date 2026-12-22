@@ -125,7 +125,8 @@ export const dayImageName = (n: number) => `mano-${String(n).padStart(2, '0')}`;
 function playerNotesRequest(day: string, example: string): string[] {
   return [
     'Notas de jugadores: si en estas manos algún rival hizo algo que me convenga recordar cuando vuelva a jugar con él, pásamelo para guardarlo en mi app.',
-    '- Sirve lo que revele cómo juega y me ayude a decidir contra él: un farol o un call muy ligero que enseñó, un tamaño raro, un limp o un 3-bet con una mano inesperada, demasiada pasividad. Una jugada estándar no merece nota.',
+    '- Sirve lo que revele cómo juega y me ayude a decidir contra él: un farol o un call muy ligero que enseñó, un tamaño raro, un limp o un 3-bet con una mano inesperada, demasiada pasividad.',
+    '- Anota también a los jugadores regulares, los que juegan bien: por ejemplo, "Hace buenos tamaños de apuesta con manos por valor" o "Hace check con manos fuertes en flop y turn buscando el check-raise". Deja fuera solo a quien no enseñó nada de su forma de jugar.',
     '- Escribe la nota como una tendencia general y qué hacer contra él, en dos frases cortas. Por ejemplo: "Paga con manos débiles en el straddle y hace 3-bet de más. Resúbele por valor, no de farol" o "Apuesta flop y turn y se rinde en el river. Aguántale con una pareja y ataca el river cuando pase".',
     '- En la nota no pongas sus cartas, el tablero, los tamaños ni la secuencia de la mano: la app ya la enlaza.',
     '- Copia el nombre exactamente como sale en la captura. Si no se lee bien, no inventes: deja fuera esa nota. No hagas notas sobre mí.',
