@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PtDb } from '../db/db';
-import { addChunk, addHand, deleteChunk, saveSettings, updateHand } from '../db/repo';
+import { addChunk, addHand, addPlayerNotes, deleteChunk, deletePlayerNote, saveSettings, updateHand } from '../db/repo';
 import { DEFAULT_SETTINGS, type HandValues } from '../domain/types';
 import { pull, syncOnce, type SyncProgress } from './engine';
 import type { Remote, RemoteImage, RemoteRecord } from './remote';
@@ -82,6 +82,21 @@ describe('sync', () => {
     await syncOnce(pc, remote, 'u1');
     expect((await pc.chunks.get(chunk.id))?.resultCny).toBe(-13);
     expect(remote.images.size).toBe(0);
+  });
+
+  it('sincroniza las notas de jugadores y sus borrados', async () => {
+    const remote = memoryRemote();
+    const phone = newDb();
+    const pc = newDb();
+    await addPlayerNotes(phone, [{ player: 'Pez', text: 'Paga todo', source: 'manual' }]);
+    await syncOnce(phone, remote, 'u1');
+    await syncOnce(pc, remote, 'u1');
+    const [note] = await pc.playerNotes.toArray();
+    expect(note).toMatchObject({ player: 'Pez', text: 'Paga todo' });
+    await deletePlayerNote(pc, note.id);
+    await syncOnce(pc, remote, 'u1');
+    await syncOnce(phone, remote, 'u1');
+    expect(await phone.playerNotes.count()).toBe(0);
   });
 
   it('lo que llega de la nube no se vuelve a subir', async () => {

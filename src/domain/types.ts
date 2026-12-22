@@ -56,6 +56,19 @@ export interface Hand {
   createdAt: number;
 }
 
+/** Algo que conviene recordar de un rival. Los jugadores no se guardan aparte: existen mientras tengan alguna nota. */
+export interface PlayerNote {
+  id: string;
+  player: string;
+  text: string;
+  /** Día de juego (AAAA-MM-DD). Ausente si la nota pegada no lo decía. */
+  day?: string;
+  /** `Hand.id` de la mano de la que sale, si se pudo reconocer. */
+  handRef?: string;
+  source: 'ia' | 'manual';
+  createdAt: number;
+}
+
 export type HandValues = Omit<Hand, 'id' | 'createdAt' | 'imageId'>;
 
 export interface StoredImage { id: string; bytes: Uint8Array; mime: string; width: number; height: number }

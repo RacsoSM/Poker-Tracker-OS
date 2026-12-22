@@ -9,6 +9,7 @@ import { DayDetailPage } from './pages/DayDetailPage';
 import { DaysPage } from './pages/DaysPage';
 import { HandDetailPage } from './pages/HandDetailPage';
 import { HandsPage } from './pages/HandsPage';
+import { PlayersPage } from './pages/PlayersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UploadPage } from './pages/UploadPage';
 import { MoneyProvider } from './money';
@@ -34,6 +35,7 @@ export function App() {
               <Route path="/graficas" element={<ChartsPage />} />
               <Route path="/manos" element={<HandsPage />} />
               <Route path="/manos/:id" element={<HandDetailPage />} />
+              <Route path="/jugadores" element={<PlayersPage />} />
               <Route path="/subir" element={<UploadPage />} />
               <Route path="/ajustes" element={<SettingsPage />} />
             </Routes>
