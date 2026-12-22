@@ -1,5 +1,6 @@
 import { formatCard } from './cards';
 import { fmtCny, fmtDay, fmtDuration, fmtMoney, fmtNum, fmtTime, round2 } from './format';
+import { NOTES_HEADER } from './playerNotes';
 import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, isStudy, REVIEW_TAG, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from './stats';
 import type { Hand, SessionChunk, Settings } from './types';
 
@@ -120,6 +121,22 @@ export interface DayBatch { hands: Hand[]; index: number; total: number }
 /** Nombre del archivo de la captura de la mano número `n` de la lista del día (sin extensión). */
 export const dayImageName = (n: number) => `mano-${String(n).padStart(2, '0')}`;
 
+/** Pide las notas de los rivales en un bloque que la app sabe leer (`parseNotes`). `example`: una mano de la tanda, para enseñar el formato. */
+function playerNotesRequest(day: string, example: string): string[] {
+  return [
+    'Notas de jugadores: si en estas manos algún rival hizo algo que me convenga recordar cuando vuelva a jugar con él, pásamelo para guardarlo en mi app.',
+    '- Sirve lo que revele cómo juega y me ayude a decidir contra él: un farol o un call muy ligero que enseñó, un tamaño raro, un limp o un 3-bet con una mano inesperada, demasiada pasividad. Una jugada estándar no merece nota.',
+    '- Escribe qué hizo y con qué, en una frase y en bb, y cómo aprovecharlo. Es una sola mano: no lo etiquetes como si fuera seguro.',
+    '- Copia el nombre exactamente como sale en la captura. Si no se lee bien, no inventes: deja fuera esa nota. No hagas notas sobre mí.',
+    'Termina la respuesta con este bloque de código, una línea por nota, con el número y la hora de la mano tal como salen en la lista:',
+    '```',
+    `${NOTES_HEADER} ${day}`,
+    `NombreDelJugador | ${example} | qué hizo y cómo aprovecharlo`,
+    '```',
+    'Si nadie merece nota, deja el encabezado y escribe debajo "ninguna".',
+  ];
+}
+
 /** Texto para pedir el análisis de una tanda de un día: el resumen, todas las manos numeradas y cuáles van en esta tanda. */
 export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Hand[], batch: DayBatch, s: Settings): string {
   const { sb, bb, straddle } = s.stakes;
@@ -177,5 +194,10 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     '',
     `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb, su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—"), con la nota media; luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
   );
+  // Los nombres de los rivales solo se ven en las capturas.
+  if (batch.hands.length) {
+    const n = batchNumbers[0];
+    lines.push('', ...playerNotesRequest(day, `#${n} ${fmtTime(sorted[n - 1].playedAt)}`));
+  }
   return lines.join('\n');
 }

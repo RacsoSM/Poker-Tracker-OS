@@ -4,6 +4,7 @@ const TABS = [
   { to: '/graficas', label: 'Gráficas' },
   { to: '/dias', label: 'Días' },
   { to: '/manos', label: 'Manos' },
+  { to: '/jugadores', label: 'Jugadores' },
   { to: '/ajustes', label: 'Ajustes' },
 ];
 

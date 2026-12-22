@@ -16,6 +16,7 @@ Lee con OCR, **dentro de tu móvil**, las capturas de "My stats" y las manos des
 - **Días:** tabla por día de juego (de 06:00 a 06:00, configurable) con tramos, manos, tiempo, resultado, ¥/h, bb/100, all-ins y "real − EV". Toca un día para ver el detalle.
 - **Gráficas:** resultado acumulado y all-ins real vs EV.
 - **Manos:** tu biblioteca de manos para estudiar, con etiquetas y notas.
+- **Jugadores:** notas de tus rivales, con buscador. Añádelas a mano o pega la respuesta de la IA a una tanda: la app saca las notas del bloque «NOTAS DE JUGADORES».
 - **Ajustes:** tu nombre en la mesa (**RacsoSM**), stakes, hora de corte y **copia de seguridad**.
 
 ## Copia de seguridad (importante)

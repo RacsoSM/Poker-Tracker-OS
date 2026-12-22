@@ -37,6 +37,7 @@ async function queueExistingData(db: PtDb, uid: string): Promise<void> {
   for (const id of await db.chunks.toCollection().primaryKeys()) rows.push({ kind: 'chunk', id, op: 'put' });
   for (const id of await db.hands.toCollection().primaryKeys()) rows.push({ kind: 'hand', id, op: 'put' });
   for (const id of await db.rankTemplates.toCollection().primaryKeys()) rows.push({ kind: 'template', id, op: 'put' });
+  for (const id of await db.playerNotes.toCollection().primaryKeys()) rows.push({ kind: 'note', id, op: 'put' });
   if (await db.settings.get('main')) rows.push({ kind: 'settings', id: 'main', op: 'put' });
   await db.transaction('rw', db.outbox, db.syncMeta, async () => {
     await db.outbox.bulkAdd(rows);
@@ -57,6 +58,10 @@ async function loadLocal(db: PtDb, kind: SyncKind, id: string): Promise<{ record
     case 'template': {
       const t = await db.rankTemplates.get(id);
       return t && { record: t };
+    }
+    case 'note': {
+      const n = await db.playerNotes.get(id);
+      return n && { record: n };
     }
     case 'settings': {
       const row = await db.settings.get('main');
@@ -142,13 +147,14 @@ export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: O
     const fetched = await mapLimit(ids, PARALLEL, (id) => remote.getImage(id).finally(() => report(seen + Math.floor((page.length * ++got) / ids.length))));
     const images = new Map(ids.map((id, i) => [id, fetched[i]]));
 
-    await db.applyRemote([db.settings, db.chunks, db.hands, db.images, db.rankTemplates], async () => {
+    await db.applyRemote([db.settings, db.chunks, db.hands, db.images, db.rankTemplates, db.playerNotes], async () => {
       for (const r of incoming) {
         const value = JSON.parse(r.json);
         if (r.deleted) {
           if (r.kind === 'chunk') await removeWithImage(db, db.chunks, r.id);
           else if (r.kind === 'hand') await removeWithImage(db, db.hands, r.id);
           else if (r.kind === 'template') await db.rankTemplates.delete(r.id);
+          else if (r.kind === 'note') await db.playerNotes.delete(r.id);
           continue;
         }
         if (r.kind === 'settings') {
@@ -157,6 +163,10 @@ export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: O
         }
         if (r.kind === 'template') {
           await db.rankTemplates.put(value);
+          continue;
+        }
+        if (r.kind === 'note') {
+          await db.playerNotes.put(value);
           continue;
         }
         if (value.imageId) {

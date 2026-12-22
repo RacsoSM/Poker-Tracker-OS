@@ -1,11 +1,11 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import type { Hand, Rank, SessionChunk, Settings, SizeClass, StoredImage } from '../domain/types';
+import type { Hand, PlayerNote, Rank, SessionChunk, Settings, SizeClass, StoredImage } from '../domain/types';
 
 export interface SettingsRow extends Settings { key: 'main' }
 /** `v`: versión del recorte del glifo (`GLYPH_VERSION`); ausente en las aprendidas antes de versionarlo. */
 export interface StoredTemplate { id: string; rank: Rank; sizeClass: SizeClass; glyph: string; v?: number }
 
-export type SyncKind = 'chunk' | 'hand' | 'template' | 'settings';
+export type SyncKind = 'chunk' | 'hand' | 'template' | 'settings' | 'note';
 /** Un cambio local pendiente de subir a la nube. `imageId` solo se guarda en los borrados, para poder borrar también la captura remota. */
 export interface OutboxRow { seq?: number; kind: SyncKind; id: string; op: 'put' | 'delete'; imageId?: string }
 export interface MetaRow { key: string; value: string }
@@ -16,6 +16,7 @@ export class PtDb extends Dexie {
   hands!: Table<Hand, string>;
   images!: Table<StoredImage, string>;
   rankTemplates!: Table<StoredTemplate, string>;
+  playerNotes!: Table<PlayerNote, string>;
   outbox!: Table<OutboxRow, number>;
   syncMeta!: Table<MetaRow, string>;
 
@@ -34,9 +35,13 @@ export class PtDb extends Dexie {
       outbox: '++seq',
       syncMeta: 'key',
     });
+    this.version(3).stores({
+      playerNotes: 'id',
+    });
     this.track(this.chunks, 'chunk', (c) => c.id, (c) => c.imageId);
     this.track(this.hands, 'hand', (h) => h.id, (h) => h.imageId);
     this.track(this.rankTemplates, 'template', (t) => t.id);
+    this.track(this.playerNotes, 'note', (n) => n.id);
     this.track(this.settings, 'settings', () => 'main');
   }
 
@@ -63,7 +68,8 @@ export class PtDb extends Dexie {
       enqueue(tx, { kind, id: idOf(obj), op: 'put' });
     });
     table.hook('deleting', (_pk, obj, tx) => {
-      enqueue(tx, { kind, id: idOf(obj), op: 'delete', imageId: imageOf?.(obj) });
+      // Al bajar de la nube un borrado hecho aquí mismo, el registro ya no existe.
+      if (obj) enqueue(tx, { kind, id: idOf(obj), op: 'delete', imageId: imageOf?.(obj) });
     });
   }
 }

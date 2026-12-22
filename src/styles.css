@@ -142,3 +142,12 @@ fieldset.field label { display: flex; align-items: center; gap: 8px; min-height:
 .sh-cell { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: 3px; background: var(--surface); color: var(--muted); font: inherit; font-size: clamp(0.5rem, 2.4vw, 0.8rem); font-weight: 600; cursor: pointer; overflow: hidden; }
 .sh-cell.has { color: var(--text); }
 .sh-cell.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Jugadores: cada nombre se despliega con sus notas. */
+.player { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.player-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.player-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.player > .form, .player-note { padding: 10px; border-top: 1px solid var(--border); }
+.player-note p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.player-note-foot { display: flex; align-items: center; gap: 8px; }
+.player-note-foot .grow { flex: 1; min-width: 0; }

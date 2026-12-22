@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type HandValues } from '../domain/types';
 import { BackupError, exportBackup, importBackup } from './backup';
 import { PtDb } from './db';
-import { addChunk, addHand, addTemplates, saveSettings } from './repo';
+import { addChunk, addHand, addPlayerNotes, addTemplates, saveSettings } from './repo';
 
 const newDb = () => new PtDb(`test-${crypto.randomUUID()}`);
 const IMG = { bytes: new Uint8Array([9, 8, 7]), mime: 'image/png', width: 1, height: 1 };
@@ -44,6 +44,20 @@ describe('backup', () => {
     expect(await importBackup(dst, zip, 'merge')).toEqual({ chunks: 1, hands: 0 });
     expect(await dst.hands.count()).toBe(1);
     expect(await dst.chunks.count()).toBe(1);
+  });
+
+  it('lleva las notas de jugadores; una copia antigua sin ellas no borra las que haya', async () => {
+    const src = await seeded();
+    await addPlayerNotes(src, [{ player: 'Pez', text: 'Paga todo', source: 'manual' }]);
+    const zip = await exportBackup(src);
+    const dst = newDb();
+    await importBackup(dst, zip, 'merge');
+    await importBackup(dst, zip, 'merge');
+    expect(await dst.playerNotes.toArray()).toEqual(await src.playerNotes.toArray());
+    const files = unzipSync(zip);
+    const { playerNotes: _notes, ...old } = JSON.parse(new TextDecoder().decode(files['data.json']));
+    await importBackup(dst, zipSync({ ...files, 'data.json': strToU8(JSON.stringify(old)) }), 'replace');
+    expect(await dst.playerNotes.count()).toBe(1);
   });
 
   it('rechaza archivos corruptos sin tocar los datos', async () => {

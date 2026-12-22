@@ -1,3 +1,4 @@
+import { sameNote, type NoteInput } from '../domain/playerNotes';
 import { playingDay } from '../domain/stats';
 import { DEFAULT_SETTINGS, type Hand, type HandValues, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
 import { GLYPH_VERSION, glyphFromString, type RankTemplate } from '../vision/glyph';
@@ -114,6 +115,25 @@ export async function deleteHand(db: PtDb, id: string): Promise<void> {
     await db.hands.delete(id);
     if (h.imageId) await db.images.delete(h.imageId);
   });
+}
+
+/** Guarda las notas que no estén ya (así se puede pegar dos veces la misma respuesta). Devuelve cuántas entraron. */
+export async function addPlayerNotes(db: PtDb, notes: NoteInput[]): Promise<number> {
+  return db.transaction('rw', db.playerNotes, async () => {
+    const known: NoteInput[] = await db.playerNotes.toArray();
+    const fresh: NoteInput[] = [];
+    for (const n of notes) if (![...known, ...fresh].some((x) => sameNote(x, n))) fresh.push(n);
+    await db.playerNotes.bulkAdd(fresh.map((n) => ({ ...n, id: newId(), createdAt: Date.now() })));
+    return fresh.length;
+  });
+}
+
+export async function updatePlayerNote(db: PtDb, id: string, patch: Pick<NoteInput, 'player' | 'text'>): Promise<void> {
+  await db.playerNotes.update(id, patch);
+}
+
+export async function deletePlayerNote(db: PtDb, id: string): Promise<void> {
+  await db.playerNotes.delete(id);
 }
 
 export async function addTemplates(db: PtDb, ts: Omit<StoredTemplate, 'id'>[]): Promise<void> {

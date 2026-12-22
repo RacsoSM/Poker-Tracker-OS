@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
-import type { Hand, SessionChunk, StoredImage } from '../domain/types';
+import type { Hand, PlayerNote, SessionChunk, StoredImage } from '../domain/types';
 import type { PtDb, StoredTemplate } from './db';
 import { getSettings } from './repo';
 
@@ -32,14 +32,20 @@ const handZ = z.object({
 });
 const imageMetaZ = z.object({ id: z.string(), mime: z.string(), width: z.number(), height: z.number(), file: z.string() });
 const templateZ = z.object({ id: z.string(), rank: rankZ, sizeClass: z.enum(['board', 'hole']), glyph: z.string().regex(/^[01]{384}$/), v: z.number().optional() });
+const playerNoteZ = z.object({
+  id: z.string(), player: z.string(), text: z.string(), day: z.string().optional(), handRef: z.string().optional(),
+  source: z.enum(['ia', 'manual']), createdAt: z.number(),
+});
 const backupZ = z.object({
   schemaVersion: z.literal(BACKUP_SCHEMA_VERSION), exportedAt: z.number(), settings: settingsZ,
   chunks: z.array(chunkZ), hands: z.array(handZ), images: z.array(imageMetaZ), rankTemplates: z.array(templateZ),
+  // Las copias anteriores no traen notas de jugadores.
+  playerNotes: z.array(playerNoteZ).optional(),
 });
 
 export async function exportBackup(db: PtDb, now = Date.now()): Promise<Uint8Array> {
-  const [settings, chunks, hands, images, rankTemplates] = await Promise.all([
-    getSettings(db), db.chunks.toArray(), db.hands.toArray(), db.images.toArray(), db.rankTemplates.toArray(),
+  const [settings, chunks, hands, images, rankTemplates, playerNotes] = await Promise.all([
+    getSettings(db), db.chunks.toArray(), db.hands.toArray(), db.images.toArray(), db.rankTemplates.toArray(), db.playerNotes.toArray(),
   ]);
   const files: Record<string, Uint8Array> = {};
   const imagesMeta = images.map((img) => {
@@ -47,7 +53,7 @@ export async function exportBackup(db: PtDb, now = Date.now()): Promise<Uint8Arr
     files[file] = img.bytes;
     return { id: img.id, mime: img.mime, width: img.width, height: img.height, file };
   });
-  const data = { schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: now, settings, chunks, hands, images: imagesMeta, rankTemplates };
+  const data = { schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: now, settings, chunks, hands, images: imagesMeta, rankTemplates, playerNotes };
   files['data.json'] = strToU8(JSON.stringify(data));
   return zipSync(files, { level: 0 });
 }
@@ -80,9 +86,10 @@ export async function importBackup(db: PtDb, bytes: Uint8Array, mode: 'replace' 
   const chunks = data.chunks as SessionChunk[];
   const hands = data.hands as Hand[];
   const templates = data.rankTemplates as StoredTemplate[];
+  const playerNotes = data.playerNotes as PlayerNote[] | undefined;
   let counts = { chunks: 0, hands: 0 };
 
-  await db.transaction('rw', [db.settings, db.chunks, db.hands, db.images, db.rankTemplates], async () => {
+  await db.transaction('rw', [db.settings, db.chunks, db.hands, db.images, db.rankTemplates, db.playerNotes], async () => {
     if (mode === 'replace') {
       await Promise.all([db.settings.clear(), db.chunks.clear(), db.hands.clear(), db.images.clear(), db.rankTemplates.clear()]);
       await db.settings.put({ ...data.settings, key: 'main' });
@@ -90,6 +97,11 @@ export async function importBackup(db: PtDb, bytes: Uint8Array, mode: 'replace' 
       await db.chunks.bulkAdd(chunks);
       await db.hands.bulkAdd(hands);
       await db.rankTemplates.bulkAdd(templates);
+      // Una copia de antes de existir las notas no dice nada de ellas: se conservan las que haya.
+      if (playerNotes) {
+        await db.playerNotes.clear();
+        await db.playerNotes.bulkAdd(playerNotes);
+      }
       counts = { chunks: chunks.length, hands: hands.length };
       return;
     }
@@ -104,6 +116,8 @@ export async function importBackup(db: PtDb, bytes: Uint8Array, mode: 'replace' 
     await db.chunks.bulkAdd(newChunks);
     await db.hands.bulkAdd(newHands);
     await db.rankTemplates.bulkAdd(templates.filter((t) => !templateIds.has(t.id)));
+    const noteIds = new Set(await db.playerNotes.toCollection().primaryKeys());
+    await db.playerNotes.bulkAdd((playerNotes ?? []).filter((n) => !noteIds.has(n.id)));
     counts = { chunks: newChunks.length, hands: newHands.length };
   });
   return counts;
