@@ -15,9 +15,9 @@ describe('groupNotes y searchPlayers', () => {
     note({ player: 'José88', text: 'vieja', day: '2026-12-01' }), note({ player: 'jOSÉ88 ', text: 'nueva', day: '2026-12-18' }),
     note({ player: 'elJose' }), note({ player: 'Ana' }),
   ]);
-  it('junta al mismo jugador sin mirar mayúsculas, con lo más reciente primero', () => {
-    expect(groups.map((g) => g.notes.length)).toEqual([1, 1, 2]);
-    expect(groups[2].notes.map((n) => n.text)).toEqual(['nueva', 'vieja']);
+  it('junta al mismo jugador sin mirar mayúsculas, con lo más reciente primero, y ordena por número de notas', () => {
+    expect(groups.map((g) => g.notes.length)).toEqual([2, 1, 1]);
+    expect(groups[0].notes.map((n) => n.text)).toEqual(['nueva', 'vieja']);
   });
   it('busca sin acentos ni mayúsculas y pone antes los que empiezan así', () => {
     expect(searchPlayers(groups, 'JOSE').map((g) => g.key)).toEqual(['josé88', 'eljose']);
