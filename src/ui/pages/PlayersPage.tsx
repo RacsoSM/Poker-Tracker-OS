@@ -166,8 +166,8 @@ export function PlayersPage() {
         {shown.map((g) => (
           <div key={g.key} className="player">
             <button type="button" className="player-head" aria-expanded={open === g.key} onClick={() => setOpen(open === g.key ? null : g.key)}>
-              <strong className="grow">{g.name}</strong>
-              <span className="muted small">{g.notes.length === 1 ? '1 nota' : `${g.notes.length} notas`}</span>
+              <strong>{g.name}</strong>
+              {g.notes.length > 1 && <span className="muted" title={`${g.notes.length} notas`}>({g.notes.length})</span>}
             </button>
             {open === g.key && g.notes.map((n) => <NoteItem key={n.id} note={n} hasHand={!!n.handRef && handIds.has(n.handRef)} />)}
           </div>
