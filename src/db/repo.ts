@@ -149,6 +149,12 @@ export async function deletePlayerNote(db: PtDb, id: string): Promise<void> {
   await db.playerNotes.delete(id);
 }
 
+/** Pone la calificación general de un día; `null` la quita. */
+export async function setDayRating(db: PtDb, day: string, rating: number | null): Promise<void> {
+  if (rating === null) await db.dayRatings.delete(day);
+  else await db.dayRatings.put({ id: day, rating });
+}
+
 export async function addTemplates(db: PtDb, ts: Omit<StoredTemplate, 'id'>[]): Promise<void> {
   if (ts.length) await db.rankTemplates.bulkAdd(ts.map((t) => ({ ...t, id: newId() })));
 }

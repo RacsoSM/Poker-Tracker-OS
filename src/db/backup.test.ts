@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type HandValues } from '../domain/types';
 import { BackupError, exportBackup, importBackup } from './backup';
 import { PtDb } from './db';
-import { addChunk, addHand, addPlayerNotes, addTemplates, saveSettings } from './repo';
+import { addChunk, addHand, addPlayerNotes, addTemplates, saveSettings, setDayRating } from './repo';
 
 const newDb = () => new PtDb(`test-${crypto.randomUUID()}`);
 const IMG = { bytes: new Uint8Array([9, 8, 7]), mime: 'image/png', width: 1, height: 1 };
@@ -58,6 +58,19 @@ describe('backup', () => {
     const { playerNotes: _notes, ...old } = JSON.parse(new TextDecoder().decode(files['data.json']));
     await importBackup(dst, zipSync({ ...files, 'data.json': strToU8(JSON.stringify(old)) }), 'replace');
     expect(await dst.playerNotes.count()).toBe(1);
+  });
+
+  it('lleva las calificaciones de los días; al fusionar no pisa la que ya haya', async () => {
+    const src = await seeded();
+    await setDayRating(src, '2026-12-23', 7.5);
+    await setDayRating(src, '2026-12-24', 9);
+    const zip = await exportBackup(src);
+    const dst = newDb();
+    await setDayRating(dst, '2026-12-24', 6);
+    await importBackup(dst, zip, 'merge');
+    expect(await dst.dayRatings.toArray()).toEqual([{ id: '2026-12-23', rating: 7.5 }, { id: '2026-12-24', rating: 6 }]);
+    await importBackup(dst, zip, 'replace');
+    expect((await dst.dayRatings.get('2026-12-24'))?.rating).toBe(9);
   });
 
   it('rechaza archivos corruptos sin tocar los datos', async () => {

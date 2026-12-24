@@ -8,6 +8,7 @@ import { dayAnalysisPrompt, dayBatches, DAY_BATCH_SIZE, dayImageName } from '../
 import { aggregate, playingDay } from '../../domain/stats';
 import type { Hand, SessionChunk, Settings } from '../../domain/types';
 import { signClass } from '../format';
+import { DayRatingCard } from '../components/DayRatingCard';
 import { HandRow } from '../components/HandRow';
 import { ImageThumb } from '../components/ImageThumb';
 import { StatCards } from '../components/StatCards';
@@ -138,7 +139,7 @@ export function DayDetailPage() {
   return (
     <section className="page">
       <h1>{fmtDay(day)}</h1>
-      <StatCards stats={aggregate(chunks, hands)} />
+      <StatCards stats={aggregate(chunks, hands)} rating={<DayRatingCard key={day} day={day} />} />
       {hands.length > 0 && <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />}
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>

@@ -60,6 +60,17 @@ describe('DaysTable', () => {
     expect(cells[head.indexOf('Sin coolers, flips ni bad beats')]).toHaveTextContent('-¥50.00');
   });
 
+  it('pone la calificación justo después del resultado y la media en el total', () => {
+    const days = ['2026-09-26', '2026-09-25', '2026-09-24'].map((day): DayStats => ({ day, ...aggregate([chunk], []) }));
+    const ratings = new Map([['2026-09-26', 8], ['2026-09-25', 7.5]]);
+    render(<MemoryRouter><DaysTable days={days} total={aggregate([chunk], [])} ratings={ratings} /></MemoryRouter>);
+    const rows = screen.getAllByRole('row');
+    const head = within(rows[0]).getAllByRole('columnheader').map((th) => th.textContent);
+    const col = head.indexOf('Calificación');
+    expect(head[col - 1]).toBe('Resultado');
+    expect([1, 2, 3, 4].map((r) => within(rows[r]).getAllByRole('cell')[col].textContent)).toEqual(['8', '7.5', '—', '7.8']);
+  });
+
   it('suma por día las manos marcadas como mal jugadas', () => {
     const base: Omit<Hand, 'id' | 'handId' | 'heroResultCny' | 'tags'> = {
       playedAt: 0, heroPosition: 'BTN', heroCards: [{ rank: 'J', suit: 's' }, { rank: 'J', suit: 'd' }], board: [], kind: 'study', createdAt: 0,

@@ -76,6 +76,13 @@ export interface PlayerNote {
   createdAt: number;
 }
 
+/** Calificación general que doy a la sesión de un día de juego, del 1 al 10. */
+export interface DayRating {
+  /** Día de juego (AAAA-MM-DD). */
+  id: string;
+  rating: number;
+}
+
 export type HandValues = Omit<Hand, 'id' | 'createdAt' | 'imageId'>;
 
 export interface StoredImage { id: string; bytes: Uint8Array; mime: string; width: number; height: number }

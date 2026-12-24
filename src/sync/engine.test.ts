@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PtDb } from '../db/db';
-import { addChunk, addHand, addPlayerNotes, deleteChunk, deletePlayerNote, saveSettings, updateHand } from '../db/repo';
+import { addChunk, addHand, addPlayerNotes, deleteChunk, deletePlayerNote, saveSettings, updateHand, setDayRating } from '../db/repo';
 import { DEFAULT_SETTINGS, type HandValues } from '../domain/types';
 import { pull, syncOnce, type SyncProgress } from './engine';
 import type { Remote, RemoteImage, RemoteRecord } from './remote';
@@ -97,6 +97,20 @@ describe('sync', () => {
     await syncOnce(pc, remote, 'u1');
     await syncOnce(phone, remote, 'u1');
     expect(await phone.playerNotes.count()).toBe(0);
+  });
+
+  it('sincroniza la calificación de un día y su borrado', async () => {
+    const remote = memoryRemote();
+    const phone = newDb();
+    const pc = newDb();
+    await setDayRating(pc, '2026-12-24', 8);
+    await syncOnce(pc, remote, 'u1');
+    await syncOnce(phone, remote, 'u1');
+    expect(await phone.dayRatings.toArray()).toEqual([{ id: '2026-12-24', rating: 8 }]);
+    await setDayRating(phone, '2026-12-24', null);
+    await syncOnce(phone, remote, 'u1');
+    await syncOnce(pc, remote, 'u1');
+    expect(await pc.dayRatings.count()).toBe(0);
   });
 
   it('lo que llega de la nube no se vuelve a subir', async () => {

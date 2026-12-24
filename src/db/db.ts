@@ -1,11 +1,11 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import type { Hand, PlayerNote, Rank, SessionChunk, Settings, SizeClass, StoredImage } from '../domain/types';
+import type { DayRating, Hand, PlayerNote, Rank, SessionChunk, Settings, SizeClass, StoredImage } from '../domain/types';
 
 export interface SettingsRow extends Settings { key: 'main' }
 /** `v`: versión del recorte del glifo (`GLYPH_VERSION`); ausente en las aprendidas antes de versionarlo. */
 export interface StoredTemplate { id: string; rank: Rank; sizeClass: SizeClass; glyph: string; v?: number }
 
-export type SyncKind = 'chunk' | 'hand' | 'template' | 'settings' | 'note';
+export type SyncKind = 'chunk' | 'hand' | 'template' | 'settings' | 'note' | 'rating';
 /** Un cambio local pendiente de subir a la nube. `imageId` solo se guarda en los borrados, para poder borrar también la captura remota. */
 export interface OutboxRow { seq?: number; kind: SyncKind; id: string; op: 'put' | 'delete'; imageId?: string }
 export interface MetaRow { key: string; value: string }
@@ -17,6 +17,7 @@ export class PtDb extends Dexie {
   images!: Table<StoredImage, string>;
   rankTemplates!: Table<StoredTemplate, string>;
   playerNotes!: Table<PlayerNote, string>;
+  dayRatings!: Table<DayRating, string>;
   outbox!: Table<OutboxRow, number>;
   syncMeta!: Table<MetaRow, string>;
 
@@ -38,10 +39,14 @@ export class PtDb extends Dexie {
     this.version(3).stores({
       playerNotes: 'id',
     });
+    this.version(4).stores({
+      dayRatings: 'id',
+    });
     this.track(this.chunks, 'chunk', (c) => c.id, (c) => c.imageId);
     this.track(this.hands, 'hand', (h) => h.id, (h) => h.imageId);
     this.track(this.rankTemplates, 'template', (t) => t.id);
     this.track(this.playerNotes, 'note', (n) => n.id);
+    this.track(this.dayRatings, 'rating', (r) => r.id);
     this.track(this.settings, 'settings', () => 'main');
   }
 
