@@ -84,7 +84,10 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 
 .stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-.stat-card .label { font-size: 0.75rem; color: var(--muted); }
+.stat-card .label { display: block; font-size: 0.75rem; color: var(--muted); }
+.stat-card .rating-input { display: flex; align-items: baseline; gap: 4px; }
+.stat-card .rating-input input { width: 4.5rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; }
+.stat-card .rating-input input[aria-invalid='true'] { border-color: var(--flag); box-shadow: 0 0 0 1px var(--flag); }
 .stat-card .value { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .list { display: flex; flex-direction: column; gap: 6px; }

@@ -26,7 +26,9 @@ export function usePeriodData(period: Period) {
 
 export function DaysPage() {
   const [period, setPeriod] = useState<Period>({ kind: 'month' });
+  const db = useDb();
   const d = usePeriodData(period);
+  const ratings = useLiveQuery(async () => new Map((await db.dayRatings.toArray()).map((r) => [r.id, r.rating])), [db]);
   if (!d) return <p className="muted page">Cargando…</p>;
   const days = groupByDay(d.chunks, d.hands, d.settings.dayCutoffHour);
   const showBanner = needsBackupReminder(d.settings, d.allChunks.length + d.allHands.length, Date.now());
@@ -42,7 +44,7 @@ export function DaysPage() {
       {days.length === 0 ? (
         <p className="muted">No hay datos en este periodo. Pulsa + para subir tus capturas.</p>
       ) : (
-        <DaysTable days={days} total={aggregate(d.chunks, d.hands)} />
+        <DaysTable days={days} total={aggregate(d.chunks, d.hands)} ratings={ratings} />
       )}
     </section>
   );
