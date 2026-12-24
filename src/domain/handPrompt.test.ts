@@ -90,7 +90,10 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · mi razonamiento: overbet river · captura: mano-02');
     expect(text).toContain('Desglosa las manos una por una');
     expect(text).toContain('6. Puntuación del 1 al 10 de mis decisiones, no del resultado. Empieza en 10');
-    expect(text).toContain('Descuento: [calle], hice [X bb], mejor [Y bb], porque [motivo]');
+    expect(text).toContain('Descuento: [calle], hice [acción], mejor [acción], porque [motivo]');
+    expect(text).toContain('nunca bb ganadas frente a bb que pude ganar');
+    expect(text).toContain('El tablero y la acción calle por calle: empieza cada calle con sus cartas');
+    expect(text).toContain('como acciones (fold, check, call, bet o raise');
     expect(text).toContain('Si no puedes completar esa frase, la nota es 10.');
     expect(text).toContain('el rango del rival, no sus cartas reveladas');
     expect(text).toContain('Una alternativa no baja puntos.');
