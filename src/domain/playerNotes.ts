@@ -108,12 +108,14 @@ export function parseNotes(text: string): { found: boolean; notes: ParsedNote[] 
 }
 
 /**
- * La mano de la que habla una nota. Manda la hora: el número de la lista cambia si después se guardan más manos de ese día,
- * y solo sirve para desempatar entre manos del mismo minuto. Ante la duda, ninguna.
+ * La mano de la que habla una nota: la que tiene ese número y esa hora. En las respuestas de antes de que el número fuera
+ * único era el puesto en la lista del día, que cambia: ahí manda la hora y el puesto desempata. Ante la duda, ninguna.
  */
 export function findNoteHand(note: ParsedNote, hands: Hand[], cutoffHour: number): Hand | undefined {
   if (!note.day || !note.time) return undefined;
   const ofDay = hands.filter((h) => playingDay(h.playedAt, cutoffHour) === note.day).sort((a, b) => a.playedAt - b.playedAt);
   const sameTime = ofDay.filter((h) => fmtTime(h.playedAt) === note.time);
+  const numbered = sameTime.find((h) => h.num === note.number);
+  if (numbered) return numbered;
   return sameTime.length === 1 ? sameTime[0] : sameTime.find((h) => ofDay.indexOf(h) + 1 === note.number);
 }

@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { DbProvider } from '../../db/context';
 import { PtDb } from '../../db/db';
-import { addChunk } from '../../db/repo';
+import { numberHands } from '../../db/numbering';
+import { addChunk, addHand } from '../../db/repo';
 import { DEFAULT_SETTINGS } from '../../domain/types';
 import { DayDetailPage } from './DayDetailPage';
 
@@ -47,5 +48,26 @@ describe('calificación del día', () => {
     await userEvent.type(input, '11');
     expect(screen.getByRole('alert')).toHaveTextContent('del 1 al 10');
     await waitFor(async () => expect(await db.dayRatings.count()).toBe(0));
+  });
+});
+
+describe('pegar la respuesta de Claude', () => {
+  it('pone las etiquetas a la mano de ese número y guarda las notas', async () => {
+    const { db } = await open();
+    const hand = await addHand(db, {
+      handId: 'x', playedAt: new Date(2026, 11, 23, 21, 15).getTime(), heroPosition: 'BTN',
+      heroCards: [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }], board: [], heroResultCny: -200, kind: 'study', tags: ['flip'],
+    });
+    expect(await screen.findByText('Dando número a las manos nuevas…')).toBeInTheDocument();
+    await numberHands(db);
+    expect(await screen.findByText('#1')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Dando número a las manos nuevas…')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Pegar respuesta de Claude' }));
+    await userEvent.click(screen.getByLabelText(/Respuesta de Claude/));
+    await userEvent.paste('ETIQUETAS DE MANOS 2026-12-23\n#1 21:15 | cooler, bien jugada\n\nNOTAS DE JUGADORES 2026-12-23\nRoca | #1 21:15 | verde | Solo sube con AA');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar etiquetas y nota' }));
+    await screen.findByText('Puse las etiquetas de 1 mano. Guardé 1 nota.');
+    expect((await db.hands.get(hand.id))?.tags).toEqual(['cooler', 'bien jugada']);
+    expect((await db.playerNotes.toArray())[0]).toMatchObject({ player: 'Roca', handRef: hand.id });
   });
 });

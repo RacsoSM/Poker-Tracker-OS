@@ -22,7 +22,7 @@ const chunkZ = z.object({
   durationSec: z.number().int().nonnegative(), stakes: stakesZ, imageId: z.string().optional(), note: z.string().optional(), createdAt: z.number(),
 });
 const handZ = z.object({
-  id: z.string(), handId: z.string(), playedAt: z.number(),
+  id: z.string(), num: z.number().int().positive().optional(), handId: z.string(), playedAt: z.number(),
   heroPosition: z.enum(['UTG', 'UTG+1', 'MP', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
   heroCards: z.tuple([cardZ, cardZ]), board: z.array(cardZ).max(5), heroResultCny: z.number(),
   kind: z.enum(['allin', 'study']),
@@ -115,9 +115,13 @@ export async function importBackup(db: PtDb, bytes: Uint8Array, mode: 'replace' 
       return;
     }
     const chunkIds = new Set(await db.chunks.toCollection().primaryKeys());
-    const handIds = new Set((await db.hands.toArray()).flatMap((h) => [h.id, h.handId]));
+    const localHands = await db.hands.toArray();
+    const handIds = new Set(localHands.flatMap((h) => [h.id, h.handId]));
+    const usedNums = new Set(localHands.map((h) => h.num));
     const newChunks = chunks.filter((c) => !chunkIds.has(c.id));
-    const newHands = hands.filter((h) => !handIds.has(h.id) && !handIds.has(h.handId));
+    const newHands = hands.filter((h) => !handIds.has(h.id) && !handIds.has(h.handId))
+      // Si su número ya es de otra mano de aquí, se le dará uno nuevo.
+      .map((h) => (usedNums.has(h.num) ? { ...h, num: undefined } : h));
     const needed = new Set([...newChunks, ...newHands].map((x) => x.imageId).filter((id): id is string => !!id));
     const existingImages = new Set(await db.images.toCollection().primaryKeys());
     const templateIds = new Set(await db.rankTemplates.toCollection().primaryKeys());

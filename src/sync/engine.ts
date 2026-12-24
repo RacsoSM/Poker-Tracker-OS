@@ -1,3 +1,4 @@
+import { numberHands, reserveHandNum } from '../db/numbering';
 import type { OutboxRow, PtDb, SyncKind } from '../db/db';
 import type { Hand, SessionChunk } from '../domain/types';
 import type { Remote } from './remote';
@@ -97,7 +98,7 @@ async function push(db: PtDb, remote: Remote, uid: string, onProgress?: OnProgre
   report();
   const toRow = async (entry: OutboxRow): Promise<Parameters<Remote['putRecords']>[0][number] | null> => {
     if (entry.op === 'delete') {
-      return { kind: entry.kind, id: entry.id, json: JSON.stringify({ imageId: entry.imageId ?? null }), deleted: true };
+      return { kind: entry.kind, id: entry.id, json: JSON.stringify({ imageId: entry.imageId ?? null, ...(entry.num ? { num: entry.num } : {}) }), deleted: true };
     }
     const local = await loadLocal(db, entry.kind, entry.id);
     if (!local) return null; // ya no existe: su borrado va en una entrada posterior
@@ -141,6 +142,10 @@ export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: O
 
     const pending = new Set((await db.outbox.toArray()).map((r) => `${r.kind}:${r.id}`));
     const incoming = page.filter((r) => !pending.has(`${r.kind}:${r.id}`)); // un cambio local aún sin subir manda sobre la nube
+    // Números que ya se usaron en otro dispositivo, también los de manos borradas.
+    const usedNums = page.filter((r) => r.kind === 'hand').map((r) => (JSON.parse(r.json) as Partial<Hand>).num ?? 0);
+    await reserveHandNum(db, Math.max(0, ...usedNums));
+    const unnumbered: string[] = [];
     const wanted = new Set<string>();
     for (const r of incoming) {
       if (r.deleted || (r.kind !== 'chunk' && r.kind !== 'hand')) continue;
@@ -153,6 +158,12 @@ export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: O
     const images = new Map(ids.map((id, i) => [id, fetched[i]]));
 
     await db.applyRemote([db.settings, db.chunks, db.hands, db.images, db.rankTemplates, db.playerNotes, db.dayRatings], async () => {
+      for (const r of page) {
+        // Aunque mande el cambio local, el número que ya está en la nube es el bueno.
+        if (r.kind !== 'hand' || r.deleted || !pending.has(`hand:${r.id}`)) continue;
+        const { num } = JSON.parse(r.json) as Hand;
+        if (num !== undefined) await db.hands.update(r.id, { num });
+      }
       for (const r of incoming) {
         const value = JSON.parse(r.json);
         if (r.deleted) {
@@ -187,10 +198,18 @@ export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: O
         if (r.kind === 'chunk') await db.chunks.put(value);
         else {
           const clash = await db.hands.where('handId').equals(value.handId).first();
-          if (!clash || clash.id === value.id) await db.hands.put(value);
+          if (clash && clash.id !== value.id) continue;
+          // La editó un dispositivo con una versión de la app sin números: conserva el suyo y se vuelve a subir.
+          const mine = await db.hands.get(value.id);
+          if (value.num === undefined && mine?.num !== undefined) {
+            value.num = mine.num;
+            unnumbered.push(value.id);
+          }
+          await db.hands.put(value);
         }
       }
     });
+    if (unnumbered.length) await db.outbox.bulkAdd(unnumbered.map((id): OutboxRow => ({ kind: 'hand', id, op: 'put' })));
     applied += incoming.length;
     seen += page.length;
     report(seen);
@@ -210,7 +229,11 @@ async function removeWithImage(db: PtDb, table: PtDb['chunks'] | PtDb['hands'], 
 
 export async function syncOnce(db: PtDb, remote: Remote, uid: string, onProgress?: OnProgress): Promise<SyncResult> {
   await queueExistingData(db, uid);
+  // Se baja antes de subir para numerar las manos nuevas sabiendo qué números ya usó otro dispositivo.
+  const before = await pull(db, remote, uid, onProgress);
+  await numberHands(db);
   const pushed = await push(db, remote, uid, onProgress);
-  const pulled = await pull(db, remote, uid, onProgress);
-  return { pushed, pulled };
+  const after = await pull(db, remote, uid, onProgress);
+  await numberHands(db); // por si otro dispositivo subió a la vez una mano con el mismo número
+  return { pushed, pulled: before + after };
 }

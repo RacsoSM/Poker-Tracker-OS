@@ -1,5 +1,6 @@
 import { formatCard } from './cards';
 import { fmtCny, fmtDay, fmtDuration, fmtMoney, fmtNum, fmtTime, round2 } from './format';
+import { handTagsRequest } from './handTags';
 import { NOTES_HEADER } from './playerNotes';
 import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, isStudy, REVIEW_TAG, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from './stats';
 import type { Hand, SessionChunk, Settings } from './types';
@@ -64,6 +65,7 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
     'Analiza esta mano de póker que jugué. Te adjunto la captura de la repetición de la mano.',
     '',
     `Juego: No Limit Hold'em rápido, ciegas ¥${sb}/¥${bb} con straddle de ¥${straddle}. Mi nombre en la mesa es "${s.heroName}".`,
+    ...(hand.num ? [`Número de la mano en mi app: #${hand.num}.`] : []),
     `Mi mano: ${hand.heroCards.map(formatCard).join(' ')} en ${hand.heroPosition}.`,
     `Tablero: ${hand.board.map(formatCard).join(' ') || 'no se vio (la mano terminó antes del flop)'}.`,
     `Resultado: ${money(hand.heroResultCny, s)}${wentToShowdown(hand) ? ', llegó a showdown' : ''}.`,
@@ -118,7 +120,7 @@ export function dayBatches(hands: Hand[], s: Settings, size = DAY_BATCH_SIZE): H
 /** Qué tanda del día se manda: sus manos y cuántas tandas hay en total. */
 export interface DayBatch { hands: Hand[]; index: number; total: number }
 
-/** Nombre del archivo de la captura de la mano número `n` de la lista del día (sin extensión). */
+/** Nombre del archivo de la captura de la mano número `n` (sin extensión). */
 export const dayImageName = (n: number) => `mano-${String(n).padStart(2, '0')}`;
 
 /** Pide las notas de los rivales en un bloque que la app sabe leer (`parseNotes`). `example`: una mano de la tanda, para enseñar el formato. */
@@ -151,7 +153,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
   const { sb, bb, straddle } = s.stakes;
   const a = aggregate(chunks, hands);
   const sorted = [...hands].sort((x, y) => x.playedAt - y.playedAt);
-  const number = (h: Hand) => sorted.indexOf(h) + 1;
+  const number = (h: Hand) => h.num ?? 0; // la página no deja enviar el día hasta que todas tienen número
   const inBatch = new Set(batch.hands.map((h) => h.id));
   const batchNumbers = batch.hands.map(number).sort((x, y) => x - y);
   const lines = [
@@ -169,10 +171,10 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     a.wellPlayed && `bien jugadas ${a.wellPlayed} (${bbs(a.wellPlayedCny, s)})`,
   ].filter(Boolean);
   if (marked.length) lines.push(`Mis marcas: ${marked.join(', ')}.`);
-  lines.push('', `Manos guardadas (${sorted.length}), en orden:`);
-  sorted.forEach((h, i) => {
+  lines.push('', `Manos guardadas (${sorted.length}), en orden. El número de cada mano es único en toda mi app: úsalo siempre para referirte a ella.`);
+  sorted.forEach((h) => {
     const parts = [
-      `#${i + 1} ${fmtTime(h.playedAt)}`,
+      `#${number(h)} ${fmtTime(h.playedAt)}`,
       h.heroPosition,
       h.heroCards.map(formatCard).join(''),
       `tablero ${h.board.map(formatCard).join(' ') || '—'}`,
@@ -182,7 +184,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     const marks = h.tags.map((t) => (t === REVIEW_TAG ? 'lectura dudosa' : MARK_LABELS[t] ?? t));
     if (marks.length) parts.push(marks.join(', '));
     if (h.note) parts.push(`mi razonamiento: ${h.note}`);
-    if (inBatch.has(h.id)) parts.push(`captura: ${dayImageName(i + 1)}`);
+    if (inBatch.has(h.id)) parts.push(`captura: ${dayImageName(number(h))}`);
     lines.push(parts.join(' · '));
   });
   const what = batch.hands.length
@@ -205,8 +207,8 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
   );
   // Los nombres de los rivales solo se ven en las capturas.
   if (batch.hands.length) {
-    const n = batchNumbers[0];
-    lines.push('', ...playerNotesRequest(day, `#${n} ${fmtTime(sorted[n - 1].playedAt)}`));
+    const first = batch.hands[0];
+    lines.push('', ...handTagsRequest(day, batch.hands), '', ...playerNotesRequest(day, `#${number(first)} ${fmtTime(first.playedAt)}`));
   }
   return lines.join('\n');
 }

@@ -13,6 +13,7 @@ export function HandRow({ hand, list }: { hand: Hand; list?: string[] }) {
   const { fmt } = useMoney();
   return (
     <Link to={`/manos/${hand.id}`} state={list ? ({ ids: list } satisfies HandListState) : undefined} className="hand-row">
+      {hand.num && <span className="hand-num">#{hand.num}</span>}
       <span>{hand.heroCards.map((c) => <CardChip key={c.rank + c.suit} card={c} />)}</span>
       <span className="muted">{hand.heroPosition}</span>
       <span className="grow muted small">{hand.board.map(formatCard).join(' ')}</span>

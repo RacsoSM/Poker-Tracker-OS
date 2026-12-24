@@ -5,8 +5,8 @@ import { DEFAULT_SETTINGS, type Hand, type PlayerNote } from './types';
 
 const note = (p: Partial<PlayerNote>): PlayerNote => ({ id: crypto.randomUUID(), player: 'Ana', text: 'x', source: 'manual', createdAt: 0, ...p });
 const at = (h: number, m: number, s = 0) => new Date(2026, 11, 18, h, m, s).getTime();
-const hand = (id: string, playedAt: number): Hand => ({
-  id, handId: id, playedAt, heroPosition: 'BTN', heroCards: [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }], board: [],
+const hand = (id: string, playedAt: number, num?: number): Hand => ({
+  id, num, handId: id, playedAt, heroPosition: 'BTN', heroCards: [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }], board: [],
   heroResultCny: 0, kind: 'study', tags: [], imageId: 'i', createdAt: 0,
 });
 
@@ -67,10 +67,10 @@ describe('parseNotes', () => {
     expect(parseNotes('hola')).toEqual({ found: false, notes: [] });
   });
   it('lee el formato que pide el propio prompt', () => {
-    const hs = [hand('a', at(20, 5)), hand('b', at(21, 15))];
+    const hs = [hand('a', at(20, 5), 120), hand('b', at(21, 15), 121)];
     const text = dayAnalysisPrompt('2026-12-18', [], hs, { hands: [hs[1]], index: 0, total: 1 }, DEFAULT_SETTINGS);
     const { notes } = parseNotes(text);
-    expect(notes).toMatchObject([{ player: 'NombreDelJugador', day: '2026-12-18', number: 2, time: '21:15', color: 'verde', text: 'su tendencia y qué hacer contra él' }]);
+    expect(notes).toMatchObject([{ player: 'NombreDelJugador', day: '2026-12-18', number: 121, time: '21:15', color: 'verde', text: 'su tendencia y qué hacer contra él' }]);
     expect(findNoteHand(notes[0], hs, 6)?.id).toBe('b');
   });
   it('sin capturas no se piden notas: no se ven los nombres', () => {

@@ -88,7 +88,8 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
 
   return (
     <section className="page">
-      <h1>Mano {hand.handId}</h1>
+      <h1>Mano {hand.num ? `#${hand.num}` : hand.handId}</h1>
+      {hand.num && <p className="muted small">ID de la sala: {hand.handId}</p>}
       {url && (
         <>
           <div className={`zoom-wrap ${zoomed ? 'zoomed' : ''}`}>
