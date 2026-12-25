@@ -131,7 +131,7 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
   );
 }
 
-/** Pegar aquí la respuesta a una tanda: pone las etiquetas de sus manos y guarda las notas de jugadores. */
+/** Pegar aquí la respuesta a una tanda: pone la calificación del día y las etiquetas de sus manos, y guarda las notas de jugadores. */
 function PasteReply({ hands, settings }: { hands: Hand[]; settings: Settings }) {
   const db = useDb();
   const notes = useLiveQuery(() => db.playerNotes.toArray(), [db]);

@@ -52,7 +52,7 @@ describe('calificación del día', () => {
 });
 
 describe('pegar la respuesta de Claude', () => {
-  it('pone las etiquetas a la mano de ese número y guarda las notas', async () => {
+  it('pone de una vez la calificación del día, las etiquetas de la mano y las notas', async () => {
     const { db } = await open();
     const hand = await addHand(db, {
       handId: 'x', playedAt: new Date(2026, 11, 23, 21, 15).getTime(), heroPosition: 'BTN',
@@ -64,10 +64,12 @@ describe('pegar la respuesta de Claude', () => {
     await waitFor(() => expect(screen.queryByText('Dando número a las manos nuevas…')).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: 'Pegar respuesta de Claude' }));
     await userEvent.click(screen.getByLabelText(/Respuesta de Claude/));
-    await userEvent.paste('ETIQUETAS DE MANOS 2026-12-23\n#1 21:15 | cooler, bien jugada\n\nNOTAS DE JUGADORES 2026-12-23\nRoca | #1 21:15 | verde | Solo sube con AA');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar etiquetas y nota' }));
-    await screen.findByText('Puse las etiquetas de 1 mano. Guardé 1 nota.');
-    expect((await db.hands.get(hand.id))?.tags).toEqual(['cooler', 'bien jugada']);
+    await userEvent.paste('ETIQUETAS DE MANOS 2026-12-23\n#1 21:15 | 8.5 | cooler, bien jugada\n\nNOTAS DE JUGADORES 2026-12-23\nRoca | #1 21:15 | verde | Solo sube con AA');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar calificación, etiquetas y nota' }));
+    await screen.findByText('Calificación del 23/12/2026: 8.5. Actualicé 1 mano. Guardé 1 nota.');
+    expect(await db.hands.get(hand.id)).toMatchObject({ tags: ['cooler', 'bien jugada'], score: 8.5 });
+    expect(await db.dayRatings.get(DAY)).toEqual({ id: DAY, rating: 8.5 });
+    await waitFor(() => expect(screen.getByLabelText('Calificación')).toHaveValue('8.5'));
     expect((await db.playerNotes.toArray())[0]).toMatchObject({ player: 'Roca', handRef: hand.id });
   });
 });
