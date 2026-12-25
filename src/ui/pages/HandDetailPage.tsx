@@ -120,6 +120,7 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
               <div>{hand.heroCards.map((c) => <CardChip key={c.rank + c.suit} card={c} />)} · {hand.heroPosition}</div>
               <div className="muted small">Tablero: {hand.board.map(formatCard).join(' ') || '—'}</div>
               <div className="muted small">{toLocalInput(hand.playedAt).replace('T', ' ')}{wentToShowdown(hand) && ' · Showdown'}</div>
+              {hand.score !== undefined && <div className="muted small">Puntuación: {hand.score} / 10</div>}
             </div>
             <span className={signClass(hand.heroResultCny)}>{fmt(hand.heroResultCny)}</span>
           </div>

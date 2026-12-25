@@ -1,13 +1,15 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDb } from '../../db/context';
-import { addPlayerNotes, applyHandTags } from '../../db/repo';
+import { addPlayerNotes, applyReview } from '../../db/repo';
 import { formatCard } from '../../domain/cards';
+import { fmtDay } from '../../domain/format';
 import { parseHandTags, planHandTags } from '../../domain/handTags';
 import { findNoteHand, mergeNotes, parseNotes, playerKey, type NoteInput } from '../../domain/playerNotes';
 import type { Hand, PlayerNote, Settings } from '../../domain/types';
 import { useSafeSave } from './useSafeSave';
 
-/** Pegar la respuesta de la IA: enseña qué notas de jugadores y qué etiquetas de manos trae antes de guardarlas. */
+/** Pegar la respuesta de la IA: enseña qué calificación, etiquetas de manos y notas de jugadores trae antes de guardarlas. */
 export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: {
   existing: PlayerNote[];
   /** Todas las manos guardadas, no solo las de un día. */
@@ -17,11 +19,13 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
   onCancel: () => void;
 }) {
   const db = useDb();
+  const savedRatings = useLiveQuery(async () => new Map((await db.dayRatings.toArray()).map((r) => [r.id, r.rating])), [db]);
   const [text, setText] = useState('');
   const { saving, error, run } = useSafeSave();
   const { found, notes } = parseNotes(text);
   const tagged = parseHandTags(text);
-  const { changes, same, problems } = planHandTags(tagged.rows, hands);
+  const { changes, same, problems, ratings } = planHandTags(tagged.rows, hands, settings.dayCutoffHour);
+  const newRatings = ratings.filter((r) => savedRatings && savedRatings.get(r.id) !== r.rating);
   const inputs = notes.map((n): NoteInput => {
     const hand = findNoteHand(n, hands, settings.dayCutoffHour);
     return { player: n.player, text: n.text, source: 'ia', ...(n.color ? { color: n.color } : {}), ...(n.day ? { day: n.day } : {}), ...(hand ? { handRef: hand.id } : {}) };
@@ -31,21 +35,26 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
   const painted = new Set(existing.filter((n) => recoloredIds.has(n.id)).map((n) => playerKey(n.player))).size;
 
   const save = async () => {
-    if (changes.length) await applyHandTags(db, changes.map(({ hand, tags }) => ({ id: hand.id, tags })));
+    await applyReview(db, changes.map(({ hand, tags, score }) => ({ id: hand.id, tags, score })), newRatings.map(({ id, rating }) => ({ id, rating })));
     const saved = await addPlayerNotes(db, inputs);
     onDone([
-      changes.length > 0 && (changes.length === 1 ? 'Puse las etiquetas de 1 mano.' : `Puse las etiquetas de ${changes.length} manos.`),
+      ...newRatings.map((r) => `Calificación del ${fmtDay(r.id)}: ${r.rating}.`),
+      changes.length > 0 && (changes.length === 1 ? 'Actualicé 1 mano.' : `Actualicé ${changes.length} manos.`),
       saved > 0 && (saved === 1 ? 'Guardé 1 nota.' : `Guardé ${saved} notas.`),
       painted > 0 && (painted === 1 ? 'Cambié el color de 1 jugador.' : `Cambié el color de ${painted} jugadores.`),
     ].filter(Boolean).join(' '));
   };
-  const noteLabel = fresh.length > 1 ? `${fresh.length} notas` : fresh.length ? 'nota' : painted ? 'colores' : '';
-  const label = changes.length ? `etiquetas${noteLabel && ` y ${noteLabel}`}` : noteLabel || 'nota';
+  const parts = [
+    newRatings.length > 0 && 'calificación',
+    changes.length > 0 && 'etiquetas',
+    fresh.length > 1 ? `${fresh.length} notas` : fresh.length ? 'nota' : painted > 0 && 'colores',
+  ].filter(Boolean);
+  const label = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0] || 'nota';
 
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); void run(save); }}>
       <label className="field">
-        <span>Respuesta de Claude (entera o solo los bloques de etiquetas y notas)</span>
+        <span>Respuesta de Claude (entera; de ahí salen la calificación del día, las etiquetas y las notas de jugadores)</span>
         <textarea rows={6} value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </label>
       {text.trim() && !notes.length && !tagged.rows.length && (
@@ -55,20 +64,26 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
             : 'No encuentro etiquetas ni notas en este texto. Tiene que traer el bloque «ETIQUETAS DE MANOS» o «NOTAS DE JUGADORES», que se piden en las tandas nuevas.'}
         </p>
       )}
+      {newRatings.map((r) => (
+        <div key={r.id} className="notice" role="status">
+          Calificación del {fmtDay(r.id)}: <strong>{r.rating}</strong> (media de {r.scored} de las {r.total} manos guardadas)
+          {savedRatings?.has(r.id) && <div className="small">Antes: {savedRatings.get(r.id)}</div>}
+        </div>
+      ))}
       {changes.length > 0 && (
         <div className="list" aria-label="Etiquetas encontradas">
-          {changes.map(({ hand, tags }) => (
+          {changes.map(({ hand, tags, score }) => (
             <div key={hand.id} className="list-item">
               <div className="grow">
                 <strong>#{hand.num}</strong> {hand.heroCards.map(formatCard).join(' ')} · {hand.heroPosition}
-                <div>{tags.join(', ') || 'sin etiquetas'}</div>
+                <div>{score !== undefined && <strong>{score} · </strong>}{tags.join(', ') || 'sin etiquetas'}</div>
                 {hand.tags.length > 0 && <div className="muted small">Antes: {hand.tags.join(', ')}</div>}
               </div>
             </div>
           ))}
         </div>
       )}
-      {same > 0 && <p className="muted small">{same === 1 ? '1 mano ya tenía esas etiquetas.' : `${same} manos ya tenían esas etiquetas.`}</p>}
+      {same > 0 && <p className="muted small">{same === 1 ? '1 mano ya estaba así.' : `${same} manos ya estaban así.`}</p>}
       {problems.length > 0 && <div className="notice" role="status">{problems.map((p) => <div key={p}>{p} No la toco.</div>)}</div>}
       {fresh.length > 0 && (
         <div className="list" aria-label="Notas encontradas">
@@ -79,7 +94,7 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
       {painted > 0 && <p className="muted small">{painted === 1 ? '1 jugador ya guardado cambia de color.' : `${painted} jugadores ya guardados cambian de color.`}</p>}
       {error && <p className="warning" role="alert">{error}</p>}
       <div className="btn-row">
-        <button type="submit" className="btn primary" disabled={saving || (!changes.length && !fresh.length && !painted)}>Guardar {label}</button>
+        <button type="submit" className="btn primary" disabled={saving || !parts.length}>Guardar {label}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
       </div>
     </form>

@@ -52,6 +52,8 @@ export interface Hand {
   /** Llegó a showdown. Los all-ins siempre cuentan como showdown; ausente en manos guardadas antes de existir el campo. */
   showdown?: boolean;
   tags: string[];
+  /** Puntuación de mis decisiones (1 a 10) que dio la IA. De su media sale la calificación del día. */
+  score?: number;
   note?: string;
   /** Ausente en las manos agregadas a mano (no tienen captura). */
   imageId?: string;
@@ -85,7 +87,7 @@ export interface DayRating {
   rating: number;
 }
 
-export type HandValues = Omit<Hand, 'id' | 'num' | 'createdAt' | 'imageId'>;
+export type HandValues = Omit<Hand, 'id' | 'num' | 'score' | 'createdAt' | 'imageId'>;
 
 export interface StoredImage { id: string; bytes: Uint8Array; mime: string; width: number; height: number }
 
