@@ -15,14 +15,21 @@ export function HandsPage() {
   const [kind, setKind] = useState<'all' | 'allin' | 'study'>('all');
   const [position, setPosition] = useState<Position | 'all'>('all');
   const [tag, setTag] = useState('all');
+  const [number, setNumber] = useState('');
   const [period, setPeriod] = useState<Period>({ kind: 'all' });
   if (!settings || !hands) return <p className="muted page">Cargando…</p>;
   const range = periodRange(period, playingDay(Date.now(), settings.dayCutoffHour));
-  const list = filterHands(hands, { kind, position, tag, range }, settings.dayCutoffHour);
+  // Buscar por número va directo a esa mano, sin mirar los demás filtros.
+  const wanted = /\d+/.exec(number)?.[0];
+  const list = wanted ? hands.filter((h) => h.num === Number(wanted)) : filterHands(hands, { kind, position, tag, range }, settings.dayCutoffHour);
   const ids = list.map((h) => h.id);
   return (
     <section className="page">
       <h1>Manos</h1>
+      <label className="field">
+        <span>Buscar por número</span>
+        <input type="search" inputMode="numeric" value={number} placeholder="120" autoComplete="off" onChange={(e) => setNumber(e.target.value)} />
+      </label>
       <div className="filters">
         <label className="field">
           <span>Tipo</span>
@@ -48,7 +55,7 @@ export function HandsPage() {
         </label>
       </div>
       <PeriodFilter value={period} onChange={setPeriod} />
-      <p className="muted small">{list.length} manos</p>
+      <p className="muted small">{wanted && !list.length ? `No tengo la mano #${wanted}` : list.length === 1 ? '1 mano' : `${list.length} manos`}</p>
       <div className="list">{list.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
     </section>
   );

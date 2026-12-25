@@ -10,6 +10,7 @@ import type { Hand, SessionChunk, Settings } from '../../domain/types';
 import { signClass } from '../format';
 import { DayRatingCard } from '../components/DayRatingCard';
 import { HandRow } from '../components/HandRow';
+import { PasteReplyForm } from '../components/PasteReplyForm';
 import { ImageThumb } from '../components/ImageThumb';
 import { StatCards } from '../components/StatCards';
 import { SummaryForm } from '../components/SummaryForm';
@@ -63,11 +64,14 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
     return new Map(stored.flatMap((img) => (img ? [[img.id, img] as const] : [])));
   }, [db, imageIds.join()]);
   const [saved, setSaved] = useState<string>();
+  // Las manos recién guardadas esperan su número unos segundos, a la siguiente sincronización.
+  const numbering = hands.some((h) => h.num === undefined);
+  const ready = !!images && !numbering;
   const batchContent = (index: number) => {
     const batch = batches[index] ?? [];
     const named: NamedImage[] = batch.flatMap((h) => {
       const image = images?.get(h.imageId!);
-      return image ? [{ image, name: dayImageName(hands.indexOf(h) + 1) }] : [];
+      return image ? [{ image, name: dayImageName(h.num ?? 0) }] : [];
     });
     const text = dayAnalysisPrompt(day, chunks, hands, { hands: batch, index, total: Math.max(batches.length, 1) }, settings);
     return { named, text };
@@ -95,26 +99,27 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
   return (
     <>
       {batches.length <= 1 ? (
-        <button type="button" className="btn primary analyze" disabled={!images} onClick={() => void send(0)}>
+        <button type="button" className="btn primary analyze" disabled={!ready} onClick={() => void send(0)}>
           {sent.includes(0) ? '✓ ' : ''}Analizar el día con IA
         </button>
       ) : (
         <div className="btn-row">
           {batches.map((b, i) => (
-            <button key={i} type="button" className={`btn${sent.includes(i) ? '' : ' primary'}`} disabled={!images} onClick={() => void send(i)}>
+            <button key={i} type="button" className={`btn${sent.includes(i) ? '' : ' primary'}`} disabled={!ready} onClick={() => void send(i)}>
               {sent.includes(i) ? '✓ ' : ''}Tanda {i + 1} de {batches.length} ({b.length})
             </button>
           ))}
         </div>
       )}
       <div className="btn-row">
-        <button type="button" className="btn" disabled={!images} onClick={() => void saveAll()}>
+        <button type="button" className="btn" disabled={!ready} onClick={() => void saveAll()}>
           {canPickFolder() ? 'Guardar tandas en carpeta' : 'Descargar tandas (zip)'}
         </button>
         {canPickFolder() && (
-          <button type="button" className="btn" disabled={!images} onClick={() => void saveAll(true)}>Cambiar carpeta</button>
+          <button type="button" className="btn" disabled={!ready} onClick={() => void saveAll(true)}>Cambiar carpeta</button>
         )}
       </div>
+      {numbering && <p className="notice" role="status">Dando número a las manos nuevas…</p>}
       {saved && <p className="small" role="status">{saved}</p>}
       <p className="muted small">
         {batches.length > 1
@@ -122,6 +127,22 @@ function DayAnalysis({ day, chunks, hands, settings }: { day: string; chunks: Se
           : `Manda el resumen de las ${hands.length} manos${withImage ? ` y las capturas de ${withImage}` : ''}. `}
         Cada envío lleva el resumen del día como archivo analisis.txt, que también queda copiado por si la app no lo recibe.
       </p>
+    </>
+  );
+}
+
+/** Pegar aquí la respuesta a una tanda: pone las etiquetas de sus manos y guarda las notas de jugadores. */
+function PasteReply({ hands, settings }: { hands: Hand[]; settings: Settings }) {
+  const db = useDb();
+  const notes = useLiveQuery(() => db.playerNotes.toArray(), [db]);
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState<string>();
+  return (
+    <>
+      {open && notes
+        ? <PasteReplyForm existing={notes} hands={hands} settings={settings} onCancel={() => setOpen(false)} onDone={(m) => { setOpen(false); setMessage(m); }} />
+        : <button type="button" className="btn analyze" onClick={() => { setMessage(undefined); setOpen(true); }}>Pegar respuesta de Claude</button>}
+      {message && <p className="small" role="status">{message}</p>}
     </>
   );
 }
@@ -141,6 +162,7 @@ export function DayDetailPage() {
       <h1>{fmtDay(day)}</h1>
       <StatCards stats={aggregate(chunks, hands)} rating={<DayRatingCard key={day} day={day} />} />
       {hands.length > 0 && <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />}
+      {hands.length > 0 && <PasteReply hands={data.hands} settings={settings} />}
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>
       <h2>Manos ({hands.length})</h2>

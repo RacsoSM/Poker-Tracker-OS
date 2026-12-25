@@ -94,6 +94,7 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 .list-item, .hand-row { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; text-decoration: none; }
 .hand-row .grow, .list-item .grow { flex: 1; min-width: 0; }
 .hand-row .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hand-num { font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .kind { font-size: 0.75rem; padding: 2px 6px; border-radius: 4px; background: var(--surface-2); }
 .kind.allin { color: var(--flag); }
 .kind.cooler, .mark-toggle.cooler.on { color: #7dd3fc; }

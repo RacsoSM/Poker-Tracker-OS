@@ -39,6 +39,8 @@ export interface AllinData { street: Street; heroEquity: number; potContested: n
 
 export interface Hand {
   id: string;
+  /** Número corto y único entre todas las manos (#120). Falta hasta que `numberHands` se lo da. */
+  num?: number;
   handId: string;
   playedAt: number;
   heroPosition: Position;
@@ -83,7 +85,7 @@ export interface DayRating {
   rating: number;
 }
 
-export type HandValues = Omit<Hand, 'id' | 'createdAt' | 'imageId'>;
+export type HandValues = Omit<Hand, 'id' | 'num' | 'createdAt' | 'imageId'>;
 
 export interface StoredImage { id: string; bytes: Uint8Array; mime: string; width: number; height: number }
 

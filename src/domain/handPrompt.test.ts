@@ -80,14 +80,14 @@ describe('dayBatches', () => {
 describe('dayAnalysisPrompt', () => {
   it('resume el día, numera las manos por hora y dice qué captura es de cuál', () => {
     const chunk: SessionChunk = { id: 'c', startedAt: at(20), resultCny: -300, hands: 200, durationSec: 3600, stakes: DEFAULT_SETTINGS.stakes, createdAt: 0 };
-    const late = hand({ id: 'late', playedAt: at(22, 5), heroResultCny: -250, tags: ['mal jugada'], note: 'overbet river' });
-    const early = hand({ id: 'early', playedAt: at(20, 30), heroResultCny: 40, imageId: undefined });
+    const late = hand({ id: 'late', num: 121, playedAt: at(22, 5), heroResultCny: -250, tags: ['mal jugada'], note: 'overbet river' });
+    const early = hand({ id: 'early', num: 120, playedAt: at(20, 30), heroResultCny: 40, imageId: undefined });
     const text = dayAnalysisPrompt('2026-12-17', [chunk], [late, early], { hands: [late], index: 0, total: 1 }, DEFAULT_SETTINGS);
     expect(text).toContain('sesión de póker del 17/12/2026');
     expect(text).toContain('Resultado del día: -150 bb (-¥300.00) en 200 manos jugadas, 01:00:00 de juego, -75.00 bb/100.');
     expect(text).toContain('Mis marcas: mal jugadas 1 (-125 bb).');
-    expect(text).toContain('#1 20:30 · BTN · A♠K♠');
-    expect(text).toContain('#2 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · mi razonamiento: overbet river · captura: mano-02');
+    expect(text).toContain('#120 20:30 · BTN · A♠K♠');
+    expect(text).toContain('#121 22:05 · BTN · A♠K♠ · tablero Q♥ 10♦ 2♣ · -125 bb · mal jugada · mi razonamiento: overbet river · captura: mano-121');
     expect(text).toContain('Desglosa las manos una por una');
     expect(text).toContain('6. Puntuación del 1 al 10 de mis decisiones, no del resultado. Empieza en 10');
     expect(text).toContain('Descuento: [calle], hice [acción], mejor [acción], porque [motivo]');
@@ -100,15 +100,15 @@ describe('dayAnalysisPrompt', () => {
     expect(text).toContain('Si una mano trae mi razonamiento, evalúalo');
     expect(text).toContain('revisa que cada nota coincida con los puntos 3 y 4');
     expect(text).toContain('su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—")');
-    expect(text).not.toMatch(/#1 .*captura/);
-    expect(text).toContain('Adjunto la captura de la mano #2; cada archivo se llama como el número de la lista (mano-02 es la #2).');
+    expect(text).not.toMatch(/#120 .*captura/);
+    expect(text).toContain('Adjunto la captura de la mano #121; cada archivo se llama como el número de la lista (mano-121 es la #121).');
     expect(text).toContain('Analiza esa mano a fondo.');
     expect(text).not.toContain('tanda');
     expect(text).toContain('patrones o errores repetidos ves en el día');
   });
 
   it('en una tanda de varias, dice cuál es, qué manos analizar todas y que las demás son contexto', () => {
-    const hs = [1, 2, 3, 4].map((i) => hand({ id: `h${i}`, playedAt: at(20, i) }));
+    const hs = [1, 2, 3, 4].map((i) => hand({ id: `h${i}`, num: i, playedAt: at(20, i) }));
     const text = dayAnalysisPrompt('2026-12-17', [], hs, { hands: [hs[3], hs[1]], index: 1, total: 2 }, DEFAULT_SETTINGS);
     expect(text).toContain('Esta es la tanda 2 de 2. Adjunto las capturas de 2 manos #2, #4; cada archivo se llama como el número de la lista (mano-02 es la #2).');
     expect(text).toContain('Analiza todas esas manos, una por una y en orden, sin saltarte ninguna.');
@@ -119,7 +119,7 @@ describe('dayAnalysisPrompt', () => {
   });
 
   it('explica las marcas «quiero estudiarla» y «lectura dudosa»', () => {
-    const hs = [hand({ id: 'a', playedAt: at(20, 1), tags: ['estudiar'] }), hand({ id: 'b', playedAt: at(20, 2), tags: ['revisar'] })];
+    const hs = [hand({ id: 'a', num: 1, playedAt: at(20, 1), tags: ['estudiar'] }), hand({ id: 'b', num: 2, playedAt: at(20, 2), tags: ['revisar'] })];
     const text = dayAnalysisPrompt('2026-12-17', [], hs, { hands: hs, index: 0, total: 1 }, DEFAULT_SETTINGS);
     expect(text).toMatch(/#1 [^\n]*· quiero estudiarla · captura/);
     expect(text).toMatch(/#2 [^\n]*· lectura dudosa · captura/);

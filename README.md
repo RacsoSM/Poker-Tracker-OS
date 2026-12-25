@@ -15,7 +15,8 @@ Lee con OCR, **dentro de tu móvil**, las capturas de "My stats" y las manos des
   - Si la app no reconoce el valor de una carta, elígelo con el selector. La app **aprende** esa carta para la próxima vez.
 - **Días:** tabla por día de juego (de 06:00 a 06:00, configurable) con tramos, manos, tiempo, resultado, calificación de la sesión (del 1 al 10, se escribe en el detalle del día), ¥/h, bb/100, all-ins y "real − EV". Toca un día para ver el detalle.
 - **Gráficas:** resultado acumulado y all-ins real vs EV.
-- **Manos:** tu biblioteca de manos para estudiar, con etiquetas y notas.
+- **Manos:** tu biblioteca de manos para estudiar, con etiquetas y notas. Cada mano tiene un número único (#120) que no cambia ni se repite entre sesiones; búscala por él.
+- **Etiquetas de la IA:** cada tanda pide a la IA las etiquetas de sus manos. En el detalle del día (o en Jugadores), **Pegar respuesta de Claude** las pone, junto con las notas de jugadores.
 - **Jugadores:** notas de tus rivales, con buscador. Añádelas a mano o pega la respuesta de la IA a una tanda: la app saca las notas del bloque «NOTAS DE JUGADORES».
 - **Ajustes:** tu nombre en la mesa (**RacsoSM**), stakes, hora de corte y **copia de seguridad**.
 

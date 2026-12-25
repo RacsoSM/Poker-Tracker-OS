@@ -2,6 +2,7 @@ import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndP
 import { liveQuery } from 'dexie';
 import { useSyncExternalStore } from 'react';
 import type { PtDb } from '../db/db';
+import { countUnnumbered, numberHands } from '../db/numbering';
 import { syncOnce, type SyncProgress } from './engine';
 import { auth, createFirestoreRemote } from './firebase';
 
@@ -48,6 +49,7 @@ export function syncNow(): Promise<void> {
       await syncOnce(db, createFirestoreRemote(user.uid), user.uid, (progress) => set({ progress }));
       set({ status: 'idle', lastSyncAt: Date.now(), progress: null });
     } catch (e) {
+      await numberHands(db).catch(() => {}); // sin nube, se numeran con lo que hay aquí
       set({ status: 'error', error: friendly(e), progress: null });
     } finally {
       running = null;
@@ -63,11 +65,17 @@ function syncSoon(ms: number) {
 
 /** Conecta la sincronización a la base local. Devuelve la función que la desconecta. */
 export function attachSync(db: PtDb): () => void {
-  if (!auth) return () => {};
+  // Con la sesión iniciada numera la sincronización, que sabe qué números ya usó otro dispositivo; sin ella, se numera aquí.
+  let local = !auth;
+  const numberLocally = () => { if (local) void numberHands(db).catch((e: unknown) => console.error('No se pudieron numerar las manos', e)); };
+  const numbering = liveQuery(() => countUnnumbered(db)).subscribe({ next: (n) => { if (n > 0) numberLocally(); } });
+  if (!auth) return () => numbering.unsubscribe();
   attached = db;
   const offAuth = onAuthStateChanged(auth, (user) => {
     set({ email: user?.email ?? null });
+    local = !user;
     if (user) void syncNow();
+    else numberLocally();
   });
   // Cada cambio local nuevo (cola de subida) dispara una sincronización unos segundos después.
   const sub = liveQuery(() => db.outbox.count()).subscribe({ next: (n) => { if (n > 0) syncSoon(3000); } });
@@ -78,6 +86,7 @@ export function attachSync(db: PtDb): () => void {
   return () => {
     offAuth();
     sub.unsubscribe();
+    numbering.unsubscribe();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);
     clearTimeout(timer);

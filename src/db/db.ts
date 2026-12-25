@@ -6,8 +6,8 @@ export interface SettingsRow extends Settings { key: 'main' }
 export interface StoredTemplate { id: string; rank: Rank; sizeClass: SizeClass; glyph: string; v?: number }
 
 export type SyncKind = 'chunk' | 'hand' | 'template' | 'settings' | 'note' | 'rating';
-/** Un cambio local pendiente de subir a la nube. `imageId` solo se guarda en los borrados, para poder borrar también la captura remota. */
-export interface OutboxRow { seq?: number; kind: SyncKind; id: string; op: 'put' | 'delete'; imageId?: string }
+/** Un cambio local pendiente de subir a la nube. `imageId` y `num` solo se guardan en los borrados, para poder borrar también la captura remota y no reutilizar el número de la mano. */
+export interface OutboxRow { seq?: number; kind: SyncKind; id: string; op: 'put' | 'delete'; imageId?: string; num?: number }
 export interface MetaRow { key: string; value: string }
 
 export class PtDb extends Dexie {
@@ -42,8 +42,11 @@ export class PtDb extends Dexie {
     this.version(4).stores({
       dayRatings: 'id',
     });
+    this.version(5).stores({
+      hands: 'id, &handId, playedAt, kind, num',
+    });
     this.track(this.chunks, 'chunk', (c) => c.id, (c) => c.imageId);
-    this.track(this.hands, 'hand', (h) => h.id, (h) => h.imageId);
+    this.track(this.hands, 'hand', (h) => h.id, (h) => h.imageId, (h) => h.num);
     this.track(this.rankTemplates, 'template', (t) => t.id);
     this.track(this.playerNotes, 'note', (n) => n.id);
     this.track(this.dayRatings, 'rating', (r) => r.id);
@@ -58,7 +61,7 @@ export class PtDb extends Dexie {
     });
   }
 
-  private track<T>(table: Table<T, string>, kind: SyncKind, idOf: (row: T) => string, imageOf?: (row: T) => string | undefined) {
+  private track<T>(table: Table<T, string>, kind: SyncKind, idOf: (row: T) => string, imageOf?: (row: T) => string | undefined, numOf?: (row: T) => number | undefined) {
     const enqueue = (tx: Transaction, row: OutboxRow) => {
       if (this.remoteTxs.has(tx)) return;
       // Se escribe cuando la transacción original ya terminó bien; así no hace falta incluir `outbox` en cada transacción.
@@ -74,7 +77,7 @@ export class PtDb extends Dexie {
     });
     table.hook('deleting', (_pk, obj, tx) => {
       // Al bajar de la nube un borrado hecho aquí mismo, el registro ya no existe.
-      if (obj) enqueue(tx, { kind, id: idOf(obj), op: 'delete', imageId: imageOf?.(obj) });
+      if (obj) enqueue(tx, { kind, id: idOf(obj), op: 'delete', imageId: imageOf?.(obj), num: numOf?.(obj) });
     });
   }
 }

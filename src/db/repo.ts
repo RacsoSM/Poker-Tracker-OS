@@ -108,6 +108,13 @@ export async function setHandTag(db: PtDb, id: string, tag: string, on: boolean,
   });
 }
 
+/** Pone a cada mano las etiquetas que se le pasan (sustituyen a las que tuviera). */
+export async function applyHandTags(db: PtDb, changes: { id: string; tags: string[] }[]): Promise<void> {
+  await db.transaction('rw', db.hands, async () => {
+    for (const { id, tags } of changes) await db.hands.update(id, { tags });
+  });
+}
+
 export async function deleteHand(db: PtDb, id: string): Promise<void> {
   await db.transaction('rw', db.hands, db.images, async () => {
     const h = await db.hands.get(id);

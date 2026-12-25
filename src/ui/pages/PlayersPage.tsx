@@ -4,9 +4,10 @@ import { Link } from 'react-router-dom';
 import { useDb } from '../../db/context';
 import { addPlayerNotes, deletePlayerNote, setPlayerColor, updatePlayerNote } from '../../db/repo';
 import { fmtDay } from '../../domain/format';
-import { findNoteHand, groupNotes, mergeNotes, parseNotes, PLAYER_COLORS, playerKey, searchPlayers, type NoteInput, type PlayerGroup } from '../../domain/playerNotes';
+import { groupNotes, PLAYER_COLORS, playerKey, searchPlayers, type PlayerGroup } from '../../domain/playerNotes';
 import { playingDay } from '../../domain/stats';
-import type { Hand, PlayerNote, Settings } from '../../domain/types';
+import type { PlayerNote } from '../../domain/types';
+import { PasteReplyForm } from '../components/PasteReplyForm';
 import { useSafeSave } from '../components/useSafeSave';
 import { useSettings } from '../hooks';
 
@@ -31,54 +32,6 @@ function NoteForm({ initial, onSave, onCancel }: {
       {error && <p className="warning" role="alert">{error}</p>}
       <div className="btn-row">
         <button type="submit" className="btn primary" disabled={saving || !player.trim() || !text.trim()}>Guardar nota</button>
-        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
-      </div>
-    </form>
-  );
-}
-
-/** Pegar la respuesta de la IA: enseña qué notas trae antes de guardarlas. */
-function PasteForm({ existing, hands, settings, onDone, onCancel }: {
-  existing: PlayerNote[];
-  hands: Hand[];
-  settings: Settings;
-  onDone: (saved: number, painted: number) => void;
-  onCancel: () => void;
-}) {
-  const db = useDb();
-  const [text, setText] = useState('');
-  const { saving, error, run } = useSafeSave();
-  const { found, notes } = parseNotes(text);
-  const inputs = notes.map((n): NoteInput => {
-    const hand = findNoteHand(n, hands, settings.dayCutoffHour);
-    return { player: n.player, text: n.text, source: 'ia', ...(n.color ? { color: n.color } : {}), ...(n.day ? { day: n.day } : {}), ...(hand ? { handRef: hand.id } : {}) };
-  });
-  const { fresh, recolored, repeated } = mergeNotes(existing, inputs);
-  const recoloredIds = new Set(recolored.map((r) => r.id));
-  const painted = new Set(existing.filter((n) => recoloredIds.has(n.id)).map((n) => playerKey(n.player))).size;
-  return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(async () => onDone(await addPlayerNotes(db, inputs), painted)); }}>
-      <label className="field">
-        <span>Respuesta de Claude (entera o solo el bloque de notas)</span>
-        <textarea rows={6} value={text} autoFocus onChange={(e) => setText(e.target.value)} />
-      </label>
-      {text.trim() && !notes.length && (
-        <p className="notice" role="status">
-          {found ? 'Claude no propuso ninguna nota en esta tanda.' : 'No encuentro notas en este texto. Tiene que traer el bloque «NOTAS DE JUGADORES», que se pide en las tandas nuevas.'}
-        </p>
-      )}
-      {fresh.length > 0 && (
-        <div className="list" aria-label="Notas encontradas">
-          {fresh.map((n, i) => <div key={i} className="list-item" data-color={n.color}><div className="grow"><strong>{n.player}</strong><div>{n.text}</div></div></div>)}
-        </div>
-      )}
-      {repeated > 0 && <p className="muted small">{repeated === 1 ? '1 nota ya estaba guardada.' : `${repeated} notas ya estaban guardadas.`}</p>}
-      {painted > 0 && <p className="muted small">{painted === 1 ? '1 jugador ya guardado cambia de color.' : `${painted} jugadores ya guardados cambian de color.`}</p>}
-      {error && <p className="warning" role="alert">{error}</p>}
-      <div className="btn-row">
-        <button type="submit" className="btn primary" disabled={saving || (!fresh.length && !painted)}>
-          {fresh.length > 1 ? `Guardar ${fresh.length} notas` : !fresh.length && painted ? 'Guardar colores' : 'Guardar nota'}
-        </button>
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
       </div>
     </form>
@@ -160,18 +113,12 @@ export function PlayersPage() {
         />
       )}
       {form?.kind === 'paste' && (
-        <PasteForm
+        <PasteReplyForm
           existing={data.notes}
           hands={data.hands}
           settings={settings}
           onCancel={() => setForm(null)}
-          onDone={(n, painted) => {
-            setForm(null);
-            setMessage([
-              (n > 0 || !painted) && (n === 1 ? 'Guardé 1 nota.' : `Guardé ${n} notas.`),
-              painted > 0 && (painted === 1 ? 'Cambié el color de 1 jugador.' : `Cambié el color de ${painted} jugadores.`),
-            ].filter(Boolean).join(' '));
-          }}
+          onDone={(done) => { setForm(null); setMessage(done); }}
         />
       )}
       {message && <p className="small" role="status">{message}</p>}
