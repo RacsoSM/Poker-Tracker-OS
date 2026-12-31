@@ -1,3 +1,4 @@
+import type { Stakes } from '../domain/types';
 import type { RGBA } from '../image/rgba';
 import { ocrColumns, ocrTable } from '../ocr/columns';
 import type { OcrEngine } from '../ocr/engine';
@@ -20,6 +21,8 @@ export interface AnalyzeDeps {
   decode: (f: IncomingFile) => Promise<RGBA>;
   templates: RankTemplate[];
   heroName: string;
+  /** Ciegas de la mesa, para pasar a yuanes las capturas con los importes en BB. */
+  stakes?: Stakes;
   /** Reloj, para poder fijarlo en las pruebas. */
   now?: () => number;
 }
@@ -48,6 +51,6 @@ export async function analyzeFile(file: IncomingFile, deps: AnalyzeDeps): Promis
   if (!layout) return { kind: 'hand', draft: importedHandDraft(emptyHandDraft(), file, now), image };
   const columns = await ocrColumns(deps.engine, image, layout);
   const table = await ocrTable(deps.engine, image, layout.headerTop);
-  const draft = parseHand({ full, columns, table }, layout, deps.heroName);
+  const draft = parseHand({ full, columns, table }, layout, deps.heroName, deps.stakes);
   return { kind: 'hand', draft: importedHandDraft(draft, file, now), image };
 }

@@ -1,9 +1,11 @@
-import { allinFromActions, inferPot, type ActionVerb, type BlindPost, type HandActions, type PlayerAction } from '../domain/allin';
+import { allinFromActions, allinFromResults, allinStreet, inferPot, matchesResult, type ActionVerb, type AllinInference, type BlindPost, type HandActions, type PlayerAction, type PlayerResult } from '../domain/allin';
+import { exactEquity } from '../domain/equity';
 import { positionFromPreflopIndex } from '../domain/positions';
-import type { Position, Rank, SizeClass, Street, Suit } from '../domain/types';
+import { DEFAULT_SETTINGS, type Card, type Position, type Rank, type SizeClass, type Stakes, type Street, type Suit } from '../domain/types';
 import type { Rect } from '../image/rgba';
 import type { OcrWord } from '../ocr/types';
 import type { RowBox } from '../vision/rows';
+import { bbWordsToCny, isBbCapture } from './bbUnits';
 import { LAYOUT_COLUMNS, type HandLayout, type LayoutCard, type LayoutColumn } from './handLayout';
 import { AMOUNT, CURRENCY, isNegativeSign, parseAmount, SIGN } from './money';
 import { nameMatches } from './names';
@@ -26,6 +28,8 @@ export interface HandDraft {
   allin: AllinDraft | null;
   /** Si el héroe llegó a showdown según las acciones de la captura; null si no se pudo leer. */
   showdown: boolean | null;
+  /** Unidad de los importes de la captura (el botón "BB" de WPT). `heroResultCny` va siempre en yuanes. */
+  unit: 'CNY' | 'BB';
   uncertain: HandField[];
   glyphs: GlyphRef[];
 }
@@ -55,13 +59,16 @@ const PCT = /^(\d{1,3})%$/;
 const MIN_PCT_CONF = 60;
 const MIN_MONEY_CONF = 50;
 const MAX_RAKE = 0.06;
+// WPT redondea al entero y en preflop se aparta hasta 3 puntos de la equity de las cartas a la vista
+// (medido en 157 all-ins); en flop y turn coinciden.
+const MAX_EQUITY_GAP = 0.035;
 const EMPTY_CARD: PartialCard = { rank: null, suit: null };
 
 export function emptyHandDraft(): HandDraft {
   return {
     handId: null, playedAt: null, heroPosition: null,
     heroCards: [{ ...EMPTY_CARD }, { ...EMPTY_CARD }], board: [], heroResultCny: null,
-    kind: 'study', allin: null, showdown: null,
+    kind: 'study', allin: null, showdown: null, unit: 'CNY',
     uncertain: ['heroPosition', 'heroCards', 'heroResultCny'], glyphs: [],
   };
 }
@@ -164,17 +171,23 @@ function actionRows(layout: HandLayout, col: LayoutColumn, results: RowBox[]): R
 // Cada jugador se retira como mucho una vez, así que los que quedan son las filas de resultado
 // (una por jugador) menos los "Fold" que se vean.
 function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): boolean | null {
+  const left = playersLeft(ocr, layout, heroName, results);
+  return left === 'hero-folded' ? false : left === null ? null : left >= 2;
+}
+
+/** Jugadores que quedan sin retirarse al acabar la mano, el héroe incluido. */
+function playersLeft(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): number | 'hero-folded' | null {
   let folds = 0;
   for (const col of LAYOUT_COLUMNS) {
     const passes = columnPasses(ocr, layout, col);
     const words = passes.flat();
     for (const row of actionRows(layout, col, results)) {
-      if (heroFoldsInRow(words.filter((w) => inRow(w, row)), heroName)) return false;
+      if (heroFoldsInRow(words.filter((w) => inRow(w, row)), heroName)) return 'hero-folded';
       folds += foldsInRow(passes, row);
     }
   }
   if (results.length === 0) return null;
-  return results.length - folds >= 2;
+  return results.length - folds;
 }
 
 const BLINDS_LABEL = /^(blinds|ciegas)$/i;
@@ -198,9 +211,17 @@ function rowAmount(passes: OcrWord[][], row: RowBox): number | null {
     const v = parseMoneyText(readingOrder(ws.filter((w) => inRow(w, row))).map((w) => w.text).join(' '));
     return v === null ? null : Math.abs(v);
   });
-  // A una pasada se le escapa a veces el punto decimal ("¥100" por "¥1.00").
-  if (full !== null && column !== null && Math.abs(column - full * 100) < 0.5) return full;
-  return column ?? full;
+  return lostPoint(column, full) ? full : (column ?? full);
+}
+
+// A una pasada se le escapa a veces el punto decimal ("¥100" por "¥1.00"): si la otra sí lo leyó, vale esa.
+function lostPoint(value: number | null, other: number | null): boolean {
+  return value !== null && other !== null && other !== 0 && Math.abs(Math.abs(value) - Math.abs(other) * 100) < 0.5;
+}
+
+// Las ciegas se conocen de antemano: si las dos pasadas perdieron el punto ("¥200" por "¥2.00"), se nota.
+function blindAmount(amount: number, s: Stakes): number {
+  return [s.sb, s.bb, s.straddle].some((b) => b > 0 && Math.abs(amount - b * 100) < 0.5) ? amount / 100 : amount;
 }
 
 // El bote al empezar cada calle va encima de su columna, entre la cabecera y la primera fila.
@@ -213,7 +234,7 @@ function streetPot(ocr: HandOcr, layout: HandLayout, col: LayoutColumn): number 
 }
 
 /** Las acciones de la mano leídas de las columnas: ciegas, lo que hace cada jugador en cada calle y el bote del river. */
-export function parseActions(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): HandActions {
+export function parseActions(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[], stakes: Stakes = DEFAULT_SETTINGS.stakes): HandActions {
   const blindPasses = columnPasses(ocr, layout, 'blinds');
   const nBlinds = layout.mergedBlinds ? blindRowCount(blindPasses, layout.columns.blinds.rows) : layout.columns.blinds.rows.length;
   const blinds: BlindPost[] = [];
@@ -221,7 +242,7 @@ export function parseActions(ocr: HandOcr, layout: HandLayout, heroName: string,
     if (blindPasses.flat().some((w) => inRow(w, row) && BLINDS_LABEL.test(w.text))) continue;
     const amount = rowAmount(blindPasses, row);
     if (amount === null) continue;
-    blinds.push({ ...rowPlayer(blindPasses, row, heroName), amount });
+    blinds.push({ ...rowPlayer(blindPasses, row, heroName), amount: blindAmount(amount, stakes) });
   }
   const streets = (['preflop', 'flop', 'turn', 'river'] as const).map((col) => {
     const passes = columnPasses(ocr, layout, col);
@@ -268,7 +289,7 @@ function riverRowMoney(ocr: HandOcr, layout: HandLayout, row: RowBox, loss?: boo
   const sign = (v: number) => (loss === undefined ? v : loss ? -Math.abs(v) : Math.abs(v));
   const same = (a: number | null, b: number | null) => a !== null && b !== null && sign(a) === sign(b);
   if (same(fromColumn.value, fromFull.value)) return { value: sign(fromColumn.value!), conf: 100 };
-  const best = fromColumn.value !== null ? fromColumn : fromFull.value !== null ? fromFull : fromColumn;
+  const best = lostPoint(fromColumn.value, fromFull.value) ? fromFull : fromColumn.value !== null ? fromColumn : fromFull.value !== null ? fromFull : fromColumn;
   if (best.value === null) return { value: null, conf: best.conf };
   return { value: sign(best.value), conf: loss === undefined ? best.conf : best.digitConf };
 }
@@ -282,6 +303,16 @@ function riverBalances(money: { value: number | null }[]): boolean {
   const losses = money.reduce((a, m) => a - Math.min(0, m.value!), 0);
   const rake = losses - gains;
   return gains > 0 && rake >= -0.01 && rake <= losses * MAX_RAKE + 0.01;
+}
+
+// Entre todos suman cero. Si no, y cambiar el signo de una sola ganancia lo arregla, a esa fila se
+// le perdió el "-" (el héroe con +223.10 y el rival con +230.10, por ejemplo).
+export function restoreLostMinus(money: { value: number | null; conf: number }[]): void {
+  if (money.length < 2 || money.some((m) => m.value === null)) return;
+  const sum = money.reduce((a, m) => a + m.value!, 0);
+  if (Math.abs(sum) < 0.02) return;
+  const wrong = money.filter((m) => m.value! > 0 && Math.abs(sum - 2 * m.value!) < 0.02);
+  if (wrong.length === 1) wrong[0].value = -wrong[0].value!;
 }
 
 // Porcentajes: primero la pasada completa (más fiable, spec §10a), después la de columna.
@@ -343,7 +374,68 @@ function derivePosition(ocr: HandOcr, layout: HandLayout, heroName: string, nPla
   return idx < 0 ? null : positionFromPreflopIndex(idx, nPlayers, straddle);
 }
 
-export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): HandDraft {
+const complete = (c: { rank: Rank | null; suit: Suit | null }): c is Card => c.rank !== null && c.suit !== null;
+
+// Las cartas que enseñan los rivales en la mesa, por parejas. Los avatares oscuros parecen a veces
+// una carta de picas sin rango: las parejas a las que les falta un rango no cuentan.
+function rivalHands(layout: HandLayout, hero: LayoutCard[]): Card[][] {
+  const holes = layout.cards.filter((c) => c.sizeClass === 'hole' && !hero.includes(c)).sort((a, b) => a.x - b.x);
+  const used = new Set<LayoutCard>();
+  const out: Card[][] = [];
+  for (const left of holes) {
+    if (used.has(left)) continue;
+    const right = holes.find((c) => c !== left && !used.has(c) && c.x > left.x && c.x - left.x <= left.h && Math.abs(c.y - left.y) <= left.h * 0.4);
+    if (!right) continue;
+    used.add(left).add(right);
+    const pair = [left, right].map(({ rank, suit }) => ({ rank, suit }));
+    if (pair.every(complete)) out.push(pair);
+  }
+  return out;
+}
+
+const STREET_BOARD: Record<Street, number> = { preflop: 0, flop: 3, turn: 4 };
+
+// Equity del héroe calculada con las cartas a la vista; null si falta alguna por leer.
+function shownEquity(street: Street, heroCards: PartialCard[], rivals: Card[][], board: PartialCard[]): number | null {
+  const seen = board.slice(0, STREET_BOARD[street]);
+  if (seen.length < STREET_BOARD[street] || !heroCards.every(complete) || !seen.every(complete)) return null;
+  return exactEquity(heroCards, rivals, seen);
+}
+
+const sameAllin = (a: AllinInference, b: AllinInference) =>
+  Math.abs(a.heroInvested - b.heroInvested) < 0.02 && Math.abs(a.potContested - b.potContested) < 0.02;
+
+// Bote e inversión de un all-in. Hay dos cuentas independientes: con las acciones de cada calle y,
+// con los resultados (con más de un rival, esta solo sirve para confirmar la otra). Se da por buena la que cuadre con el bote del river y
+// con lo que ganó o perdió el héroe.
+function resolveAllin(hero: number, others: PlayerResult[], players: number, actions: HandActions): AllinInference {
+  const headsUp = players === 2;
+  const byActions = allinFromActions(actions);
+  const byResults = allinFromResults(hero, others, actions);
+  if (byActions && !byActions.ambiguous && (!headsUp || matchesResult(byActions, hero))) return byActions;
+  if (headsUp && byResults && !byResults.ambiguous) return byResults;
+  // Si ganó o partió, el bote y la inversión de las acciones quedan comprobados con lo que cobró
+  // (si perdió, su resultado solo confirma la inversión).
+  if (headsUp && byActions && hero > 0 && matchesResult(byActions, hero)) return { ...byActions, ambiguous: false };
+  if (byActions && byResults && sameAllin(byActions, byResults)) return { ...byResults, ambiguous: false };
+  // Nada lo confirma (el héroe cobró seguro, por ejemplo): el valor más creíble, en duda.
+  // Se descarta lo imposible: invertir más que el bote, o perder más de lo invertido.
+  const possible = (r: AllinInference | null): r is AllinInference =>
+    r !== null && r.heroInvested > 0 && r.potContested >= r.heroInvested && -hero <= r.heroInvested + 0.01;
+  const nets = others.map((o) => o.net).filter((v): v is number => v !== null);
+  const best = possible(byActions) && !byActions.ambiguous ? byActions : headsUp && possible(byResults) ? byResults : possible(byActions) ? byActions : inferPot(hero, nets, players);
+  return { ...best, ambiguous: true };
+}
+
+// Al reescribir los importes en yuanes, el resto del lector no distingue las capturas en BB.
+function inCny(ocr: HandOcr, bb: number): HandOcr {
+  const columns = Object.fromEntries(LAYOUT_COLUMNS.map((c) => [c, bbWordsToCny(ocr.columns[c], bb)])) as HandOcr['columns'];
+  return { ...ocr, full: bbWordsToCny(ocr.full, bb), columns };
+}
+
+export function parseHand(raw: HandOcr, layout: HandLayout, heroName: string, stakes: Stakes = DEFAULT_SETTINGS.stakes): HandDraft {
+  const unit = isBbCapture(raw.full) ? 'BB' : 'CNY';
+  const ocr = unit === 'BB' ? inCny(raw, stakes.bb) : raw;
   const uncertain = new Set<HandField>();
   const glyphs: GlyphRef[] = [];
   const s = layout.width / 1280;
@@ -369,6 +461,7 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
   const riverMoney = results.map((row) =>
     riverRowMoney(ocr, layout, row, colored ? layout.riverLoss[layout.columns[layout.resultColumn].rows.indexOf(row)] : undefined),
   );
+  if (!colored) restoreLostMinus(riverMoney);
   const heroRiver = heroRowIndex(columnWords(ocr, layout, layout.resultColumn), results, heroName);
   const heroMoney = heroRiver >= 0 ? riverMoney[heroRiver] : null;
   const heroResultCny = heroMoney?.value ?? null;
@@ -378,49 +471,64 @@ export function parseHand(ocr: HandOcr, layout: HandLayout, heroName: string): H
   const heroPosition = derivePosition(ocr, layout, heroName, results.length);
   if (!heroPosition) uncertain.add('heroPosition');
 
+  const shown = results.map((row) => layout.riverShown[layout.columns[layout.resultColumn].rows.indexOf(row)]);
+  const others: PlayerResult[] = riverMoney.map((m, i) => ({ net: m.value, shown: shown[i] })).filter((_, i) => i !== heroRiver);
+  const rivals = rivalHands(layout, heroBlobs);
+  const actions = parseActions(ocr, layout, heroName, results, stakes);
+
   let allin: AllinDraft | null = null;
+  const setAllin = (street: Street, heroEquity: number, players: number) => {
+    if (heroResultCny === null) {
+      allin = { street, heroEquity, potContested: null, heroInvested: null };
+      uncertain.add('allin');
+      return;
+    }
+    const inf = resolveAllin(heroResultCny, others, players, actions);
+    allin = { street, heroEquity, potContested: inf.potContested, heroInvested: inf.heroInvested };
+    if (inf.ambiguous || uncertain.has('heroResultCny')) uncertain.add('allin');
+  };
+
+  const shownCount = shown.filter(Boolean).length;
+  let percents = false;
   for (const street of ['preflop', 'flop', 'turn'] as const) {
     const col = layout.columns[street];
     const pcts = col.rows.map((row) => rowPercent(ocr, layout, street, row));
     const equityPlayers = pcts.filter((p) => p !== null).length;
     if (equityPlayers === 0) continue;
+    percents = true;
     const words = columnWords(ocr, layout, street);
     const idx = col.rows.findIndex((row, i) => pcts[i] !== null && words.some((w) => inRow(w, row) && nameMatches(w.text, heroName)));
     if (idx >= 0) {
-      const heroEquity = pcts[idx]!.value;
-      if (pcts[idx]!.fromColumn) uncertain.add('allin');
-      // El bote se infiere de las filas del héroe, del mayor ganador y de la mayor pérdida:
-      // si falta alguna fila de RIVER o esas se leyeron con poca confianza, el bote puede estar mal.
-      const known = riverMoney.filter((m) => m.value !== null);
-      const maxWin = known.reduce<(typeof known)[number] | null>((a, m) => (m.value! > 0 && (!a || m.value! > a.value!) ? m : a), null);
-      const maxLoss = known.reduce<(typeof known)[number] | null>((a, m) => (m.value! < 0 && (!a || m.value! < a.value!) ? m : a), null);
-      const used = [heroMoney, maxWin, maxLoss].filter((m) => m !== null);
-      if (known.length < riverMoney.length || (used.some((m) => m!.conf < MIN_MONEY_CONF) && !balanced)) uncertain.add('allin');
-      if (heroResultCny === null) {
-        allin = { street, heroEquity, potContested: null, heroInvested: null };
-        uncertain.add('allin');
-      } else {
-        const others = riverMoney
-          .filter((_, i) => i !== heroRiver)
-          .map((m) => m.value)
-          .filter((v): v is number => v !== null);
-        // El bote y la inversión salen de las acciones; los netos de los demás solo como último
-        // recurso (con seguro o bote dividido dan un bote que no es).
-        const fallback = { ...inferPot(heroResultCny, others, equityPlayers), ambiguous: true };
-        const fromActions = allinFromActions(parseActions(ocr, layout, heroName, results));
-        // Si las acciones no cuadran con el bote y además dan algo imposible (invertir más que el
-        // bote, o perder más de lo invertido), se descartan.
-        const absurd = (r: { heroInvested: number; potContested: number }) =>
-          r.heroInvested <= 0 || r.potContested < r.heroInvested || -heroResultCny > r.heroInvested + 0.01;
-        const inf = fromActions && !(fromActions.ambiguous && absurd(fromActions)) ? fromActions : fallback;
-        allin = { street, heroEquity, potContested: inf.potContested, heroInvested: inf.heroInvested };
-        if (inf.ambiguous) uncertain.add('allin');
-      }
+      const players = shownCount === 2 ? 2 : Math.max(equityPlayers, shownCount);
+      const exact = rivals.length === players - 1 ? shownEquity(street, heroCards, rivals, board) : null;
+      const read = pcts[idx]!.value;
+      const near = (a: number, b: number) => Math.abs(a - b) <= MAX_EQUITY_GAP;
+      // Los porcentajes de todos suman 100. Si no (falta uno, o una cifra salió mal), decide la
+      // equity que sale de las cartas a la vista.
+      const sum = pcts.reduce((x, p) => x + (p?.value ?? 0), 0);
+      const readOk = equityPlayers === players && near(sum, 1);
+      const agree = exact !== null && near(exact, read);
+      setAllin(street, readOk || agree || exact === null ? read : Math.round(exact * 100) / 100, players);
+      const rivalAgrees = exact !== null && players === 2 && pcts.some((p, i) => i !== idx && p !== null && near(p.value, 1 - exact));
+      if (!readOk && !agree && !rivalAgrees) uncertain.add('allin');
     }
     break;
   }
 
+  // WPT no siempre enseña los porcentajes de un all-in (por ejemplo, si el rival apostó más de lo
+  // que le quedaba al héroe). Si se ven las cartas de todos, la equity se calcula.
+  const left = playersLeft(ocr, layout, heroName, results);
+  const street = percents || typeof left !== 'number' || left < 2 ? null : allinStreet(actions);
+  if (street && heroRiver >= 0 && shown[heroRiver]) {
+    const players = shownCount;
+    // Con dos a la vista no hay duda de quién llegó al final; con más, puede haber enseñado alguien que se retiró.
+    const everyone = players === 2 || players === left;
+    const heroEquity = everyone && rivals.length === players - 1 ? shownEquity(street, heroCards, rivals, board) : null;
+    if (heroEquity === null) uncertain.add('allin');
+    else setAllin(street, Math.round(heroEquity * 1000) / 1000, players);
+  }
+
   const showdown = allin ? true : deriveShowdown(ocr, layout, heroName, results);
 
-  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, uncertain: [...uncertain], glyphs };
+  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, unit, uncertain: [...uncertain], glyphs };
 }

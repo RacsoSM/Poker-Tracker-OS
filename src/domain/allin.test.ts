@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allinFromActions, heroInvestedFromActions, inferPot, type HandActions } from './allin';
+import { allinFromActions, allinFromResults, allinStreet, heroInvestedFromActions, inferPot, matchesResult, type HandActions } from './allin';
 import { round2 } from './format';
 import { allinEv } from './stats';
 
@@ -117,5 +117,72 @@ describe('allinFromActions (EV = equity × bote − invertido_héroe)', () => {
 
   it('sin filas del héroe no hay cálculo por acciones', () => {
     expect(allinFromActions({ blinds: [], streets: [[act('x', 'fold')], [], [], []], riverPot: 10 })).toBeNull();
+  });
+});
+
+const res = (net: number, shown = false) => ({ net, shown });
+
+describe('allinFromResults', () => {
+  // Mano #871: el lector no reconoció al héroe en su raise a 12 y al EV le faltaba esa parte.
+  const HAND_871: HandActions = {
+    blinds: [blind('rival', 1), blind('ciegaG', 2), blind('strad', 4)],
+    streets: [
+      [act('Raise', 'raise', 12), act('Kk', 'call', 12), act('rival', 'call', 11), act('ciegaG', 'fold'), act('strad', 'call', 8)],
+      [act('RacsoSM', 'raise', 26), act('Kk2', 'call', 26), act('rival', 'raise', 145.53, true), act('RacsoSM', 'call', 119.53), act('Kk', 'fold')],
+      [], [],
+    ],
+    riverPot: 367.06,
+  };
+
+  it('héroe gana: lo ganado menos el dinero muerto, confirmado por el bote del river', () => {
+    const byActions = allinFromActions(HAND_871)!;
+    expect(matchesResult(byActions, 209.53)).toBe(false);
+    const r = allinFromResults(209.53, [res(-157.53, true), res(-38), res(-12), res(-2), res(0)], HAND_871)!;
+    expect(r).toEqual({ heroInvested: 157.53, potContested: 367.06, ambiguous: false });
+    expect(matchesResult(r, 209.53)).toBe(true);
+    expect(allinEv({ street: 'flop', heroEquity: 0.9, ...r })).toBe(172.82); // +86.41 bb
+  });
+
+  it('el neto del rival da igual (seguro) y quien se retiró puede enseñar sus cartas', () => {
+    const r = allinFromResults(209.53, [res(-60, true), res(-38, true), res(-12), res(-2)], HAND_871)!;
+    expect(r).toEqual({ heroInvested: 157.53, potContested: 367.06, ambiguous: false });
+  });
+
+  it('lo que sobra del bote del river es la apuesta sin igualar (mano #807)', () => {
+    const a: HandActions = {
+      blinds: [blind('sb', 1), blind('rival', 200), blind('str', 4)], // "¥2.00" leído como 200
+      streets: [
+        [act('otro', 'raise', 11), act('RacsoSM', 'call', 11), act('rival', 'call', 9)],
+        [act('otro', 'raise', 12), act('RacsoSM', 'call', 12), act('rival', 'call', 12)],
+        [act('RacsoSM', 'raise', 27), act('rival', 'raise', 155), act('RacsoSM', 'raise', 342.3, true), act('rival', 'call', 171, true)],
+        [],
+      ],
+      riverPot: 587.3,
+    };
+    const others = [res(-194, true), res(-23), res(-4), res(-1)];
+    expect(allinFromResults(222, others, a)).toEqual({ heroInvested: 194, potContested: 416, ambiguous: false });
+    // Con un sobrante que no es ninguna apuesta, queda en duda.
+    expect(allinFromResults(222, others, { ...a, riverPot: 600 })!.ambiguous).toBe(true);
+  });
+
+  it('deduce la fila que no se pudo leer, si es una sola incógnita', () => {
+    const lost = { net: null, shown: false };
+    expect(allinFromResults(209.53, [res(-157.53, true), res(-38), lost, res(-2)], HAND_871)).toEqual({ heroInvested: 157.53, potContested: 367.06, ambiguous: false });
+    expect(allinFromResults(209.53, [{ net: null, shown: true }, res(-38), lost, res(-2)], HAND_871)).toBeNull();
+  });
+
+  it('no sirve con bote dividido', () => {
+    expect(allinFromResults(6.5, [res(6.5, true), res(-13)], HAND_13)).toBeNull();
+  });
+});
+
+describe('allinStreet', () => {
+  it('es la última calle con acciones, si alguien fue all-in en ella', () => {
+    expect(allinStreet(HAND_11)).toBe('turn');
+    expect(allinStreet(HAND_13)).toBe('preflop');
+  });
+  it('null si se siguió jugando o nadie fue all-in', () => {
+    expect(allinStreet({ ...HAND_13, streets: [HAND_13.streets[0], [act('a', 'check')], [], []] })).toBeNull();
+    expect(allinStreet({ ...HAND_11, streets: [...HAND_11.streets.slice(0, 3), [act('a', 'raise', 5, true)]] })).toBeNull();
   });
 });

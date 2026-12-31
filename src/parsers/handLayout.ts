@@ -26,6 +26,8 @@ export interface HandLayout {
   resultColumn: LayoutColumn;
   /** Por cada fila de la columna de resultados, si su importe está pintado en el rosa de las pérdidas. */
   riverLoss: boolean[];
+  /** Por cada fila de la columna de resultados, si enseña sus cartas (naipes blancos) o solo los dorsos. */
+  riverShown: boolean[];
   cards: LayoutCard[];
 }
 
@@ -88,6 +90,19 @@ function rowIsLoss(img: RGBA, rect: Rect, row: RowBox): boolean {
   return n >= 40 * s * s;
 }
 
+// Las dos cartas pequeñas van a la derecha del avatar, en la mitad de la fila: naipes casi blancos
+// si se enseñan, dorsos grises si no. Los nombres y los importes son claros pero ocupan muy poco.
+function rowShowsCards(img: RGBA, rect: Rect, row: RowBox): boolean {
+  const h = row.y1 - row.y0;
+  const x0 = Math.round(rect.x + rect.w * 0.33);
+  const x1 = Math.round(rect.x + rect.w * 0.63);
+  const y0 = Math.round(row.y0 + h * 0.3);
+  const y1 = Math.round(row.y0 + h * 0.65);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (Math.min(...pixel(img, x, y)) > 215) n++;
+  return n >= (x1 - x0) * (y1 - y0) * 0.3;
+}
+
 export function buildHandLayout(img: RGBA, full: OcrWord[], templates: RankTemplate[]): HandLayout | null {
   const header = findHeader(full);
   if (!header) return null;
@@ -116,6 +131,7 @@ export function buildHandLayout(img: RGBA, full: OcrWord[], templates: RankTempl
     columns,
     resultColumn,
     riverLoss: columns[resultColumn].rows.map((row) => rowIsLoss(img, columns[resultColumn].rect, row)),
+    riverShown: columns[resultColumn].rows.map((row) => rowShowsCards(img, columns[resultColumn].rect, row)),
     cards,
   };
 }

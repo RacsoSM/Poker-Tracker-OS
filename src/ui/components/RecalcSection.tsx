@@ -10,8 +10,8 @@ import { getBrowserEngine } from '../../ocr/loader';
 import { saveFile } from '../download';
 
 // Lo hecho se guarda en el navegador: si se cierra la app a medias, se sigue donde se quedó.
-const DONE_KEY = 'recalc-ev-showdown-v1-done';
-const CHANGES_KEY = 'recalc-ev-showdown-v1-changes';
+const DONE_KEY = 'recalc-ev-showdown-v2-done';
+const CHANGES_KEY = 'recalc-ev-showdown-v2-changes';
 
 const load = <T,>(key: string, fallback: T): T => {
   try {
@@ -24,7 +24,7 @@ const load = <T,>(key: string, fallback: T): T => {
 
 const bb = (cny: number, s: Settings) => `${cny / s.stakes.bb >= 0 ? '+' : ''}${(cny / s.stakes.bb).toFixed(2)} bb`;
 
-/** Vuelve a leer las capturas de las manos guardadas para corregir el EV de los all-ins y el showdown. */
+/** Vuelve a leer las capturas de las manos guardadas para corregir lo que la app leía mal. */
 export function RecalcSection({ settings }: { settings: Settings }) {
   const db = useDb();
   const [running, setRunning] = useState(false);
@@ -47,7 +47,7 @@ export function RecalcSection({ settings }: { settings: Settings }) {
       const done = new Set(load<string[]>(DONE_KEY, []));
       const previous = load<RecalcChange[]>(CHANGES_KEY, []);
       abort.current = new AbortController();
-      await recalcSavedHands(db, { engine, decode: decodeImageFile, templates, heroName: settings.heroName }, {
+      await recalcSavedHands(db, { engine, decode: decodeImageFile, templates, heroName: settings.heroName, stakes: settings.stakes }, {
         skip: done,
         signal: abort.current.signal,
         onProgress: (p, id) => {
@@ -66,14 +66,16 @@ export function RecalcSection({ settings }: { settings: Settings }) {
     }
   }
 
-  const sorted = [...changes].sort((a, b) => a.playedAt - b.playedAt);
+  const sorted = [...changes].sort((a, b) => b.playedAt - a.playedAt);
   return (
     <>
       <h2>Recalcular manos guardadas</h2>
       <p className="muted">
-        Vuelve a leer la captura de cada mano para corregir el EV de los all-ins (ahora sale de lo que
-        metiste según tus acciones y del bote total) y si hubo showdown (ahora sale de los Fold). No toca
-        resultados, cartas, equity ni etiquetas. Antes descarga una copia de seguridad. Tarda unos segundos por mano.
+        Vuelve a leer la captura de cada mano, empezando por las más recientes, y corrige lo que la app leía
+        mal: el EV de los all-ins, los all-ins que no contaban porque la captura no enseña los porcentajes, los
+        resultados guardados en BB en vez de en yuanes y si hubo showdown. Quita la etiqueta "revisar" cuando ya
+        no queda ninguna duda. No toca tus cartas, notas ni las demás etiquetas. Antes descarga una copia de
+        seguridad. Tarda unos segundos por mano y puedes detenerlo y seguir después.
       </p>
       {doneIds.length > 0 && !running && <p className="muted small">Ya revisadas: {doneIds.length} manos. Si vuelves a pulsar, sigue con las que faltan.</p>}
       {running ? (
@@ -89,9 +91,10 @@ export function RecalcSection({ settings }: { settings: Settings }) {
           <ul className="small">
             {sorted.map((c) => (
               <li key={c.id}>
-                {new Date(c.playedAt).toLocaleString('es-MX')} · resultado {bb(c.heroResultCny, settings)}
-                {c.ev && ` · EV ${bb(c.ev.before, settings)} → ${bb(c.ev.after, settings)}`}
+                {c.num && `#${c.num} · `}{new Date(c.playedAt).toLocaleString('es-MX')} · resultado {c.result && `${bb(c.result.before, settings)} → `}{bb(c.heroResultCny, settings)}
+                {c.ev && ` · EV ${c.ev.before === null ? 'sin contar' : bb(c.ev.before, settings)} → ${bb(c.ev.after, settings)}`}
                 {c.showdown && ` · showdown ${c.showdown.before ? 'sí' : 'no'} → ${c.showdown.after ? 'sí' : 'no'}`}
+                {c.reviewed && ' · ya no hace falta revisarla'}
               </li>
             ))}
           </ul>

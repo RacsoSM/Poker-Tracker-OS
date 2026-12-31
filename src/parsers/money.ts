@@ -1,7 +1,8 @@
 // Signos que el OCR puede devolver: +, guion, en dash, em dash y signo menos.
 export const SIGN = '[+\\-–—−]';
 // La moneda aparece como "¥", "CN¥" o "CNY"; el OCR confunde ¥ con Y y a veces cuela espacios.
-export const CURRENCY = '(?:C\\s*N\\s*)?[¥Y]';
+// Una "Y" pegada a otras letras es de un nombre ("may0123"), no una moneda.
+export const CURRENCY = '(?:C\\s*N\\s*[¥Y]|¥|(?<![A-Za-z0-9])Y)';
 // Importe suelto: cifras con separadores de miles y/o decimales, en cualquier orden.
 export const AMOUNT = '\\d[\\d.,]*';
 

@@ -81,7 +81,7 @@ export function UploadPage() {
       try {
         const engine = await getBrowserEngine();
         const templates = await loadTemplates(db);
-        const analysis = await analyzeFile(current, { engine, decode: decodeImageFile, templates, heroName });
+        const analysis = await analyzeFile(current, { engine, decode: decodeImageFile, templates, heroName, stakes: settings?.stakes });
         const duplicate = analysis.kind === 'hand' && analysis.draft.handId ? await findHandByHandId(db, analysis.draft.handId) : undefined;
         if (cancelled) return;
         // Las manos no piden confirmación: si se leyó todo se guardan y se pasa a la siguiente.
