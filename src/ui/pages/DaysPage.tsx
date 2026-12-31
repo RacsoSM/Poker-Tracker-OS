@@ -6,6 +6,7 @@ import { needsBackupReminder } from '../../domain/backupReminder';
 import { ratingsByDay } from '../../domain/dayRating';
 import { aggregate, groupByDay, inRange, periodRange, playingDay, type Period } from '../../domain/stats';
 import { DaysTable } from '../components/DaysTable';
+import { PageHead } from '../components/PageHead';
 import { PeriodFilter } from '../components/PeriodFilter';
 import { useSettings } from '../hooks';
 
@@ -36,13 +37,12 @@ export function DaysPage() {
   const showBanner = needsBackupReminder(d.settings, d.allChunks.length + d.allHands.length, Date.now());
   return (
     <section className="page">
-      <h1>Días</h1>
+      <PageHead title="Días"><PeriodFilter value={period} onChange={setPeriod} /></PageHead>
       {showBanner && (
         <p className="warning">
           Hace más de 7 días que no exportas una copia de seguridad. <Link to="/ajustes">Exportar ahora</Link>
         </p>
       )}
-      <PeriodFilter value={period} onChange={setPeriod} />
       {days.length === 0 ? (
         <p className="muted">No hay datos en este periodo. Pulsa + para subir tus capturas.</p>
       ) : (

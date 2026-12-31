@@ -12,7 +12,8 @@ import { DayRatingCard } from '../components/DayRatingCard';
 import { HandRow } from '../components/HandRow';
 import { PasteReplyForm } from '../components/PasteReplyForm';
 import { ImageThumb } from '../components/ImageThumb';
-import { StatCards } from '../components/StatCards';
+import { StatStrip, TagPanel } from '../components/StatCards';
+import { PageHead } from '../components/PageHead';
 import { SummaryForm } from '../components/SummaryForm';
 import { useSettings, useStoredImageUrl } from '../hooks';
 import { useMoney } from '../money';
@@ -160,14 +161,22 @@ export function DayDetailPage() {
   const stats = aggregate(chunks, hands);
   return (
     <section className="page">
-      <h1>{fmtDay(day)}</h1>
-      <StatCards stats={stats} rating={<DayRatingCard key={day} day={day} hands={hands} stats={stats} stakes={settings.stakes} />} />
-      {hands.length > 0 && <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />}
-      {hands.length > 0 && <PasteReply hands={data.hands} settings={settings} />}
+      <PageHead title={fmtDay(day)} />
+      <StatStrip stats={stats} rating={<DayRatingCard key={day} day={day} hands={hands} stats={stats} stakes={settings.stakes} />} />
+      <div className="dash halves">
+        <TagPanel stats={stats} />
+        {hands.length > 0 && (
+          <section className="panel">
+            <h2>Análisis con IA</h2>
+            <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />
+            <PasteReply hands={data.hands} settings={settings} />
+          </section>
+        )}
+      </div>
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>
       <h2>Manos ({hands.length})</h2>
-      <div className="list">{hands.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
+      <div className="hand-list">{hands.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
     </section>
   );
 }

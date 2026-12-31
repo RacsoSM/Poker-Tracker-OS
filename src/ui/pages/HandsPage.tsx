@@ -5,6 +5,7 @@ import { allTags, filterHands } from '../../domain/handFilter';
 import { periodRange, playingDay, type Period } from '../../domain/stats';
 import { POSITIONS, type Position } from '../../domain/types';
 import { HandRow } from '../components/HandRow';
+import { PageHead } from '../components/PageHead';
 import { PeriodFilter } from '../components/PeriodFilter';
 import { useSettings } from '../hooks';
 
@@ -25,12 +26,12 @@ export function HandsPage() {
   const ids = list.map((h) => h.id);
   return (
     <section className="page">
-      <h1>Manos</h1>
+      <PageHead title="Manos"><PeriodFilter value={period} onChange={setPeriod} /></PageHead>
+      <div className="filters">
       <label className="field">
         <span>Buscar por número</span>
         <input type="search" inputMode="numeric" value={number} placeholder="120" autoComplete="off" onChange={(e) => setNumber(e.target.value)} />
       </label>
-      <div className="filters">
         <label className="field">
           <span>Tipo</span>
           <select aria-label="Tipo" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
@@ -46,17 +47,14 @@ export function HandsPage() {
             {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </label>
-        <label className="field">
-          <span>Etiqueta</span>
-          <select aria-label="Etiqueta" value={tag} onChange={(e) => setTag(e.target.value)}>
-            <option value="all">Todas</option>
-            {allTags(hands).map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </label>
       </div>
-      <PeriodFilter value={period} onChange={setPeriod} />
+      <div className="chips" role="group" aria-label="Etiqueta">
+        {['all', ...allTags(hands)].map((t) => (
+          <button key={t} type="button" aria-pressed={tag === t} onClick={() => setTag(t)}>{t === 'all' ? 'Todas' : t}</button>
+        ))}
+      </div>
       <p className="muted small">{wanted && !list.length ? `No tengo la mano #${wanted}` : list.length === 1 ? '1 mano' : `${list.length} manos`}</p>
-      <div className="list">{list.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
+      <div className="hand-list">{list.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
     </section>
   );
 }

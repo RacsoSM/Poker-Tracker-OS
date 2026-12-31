@@ -35,7 +35,7 @@ async function updateNow() {
   window.location.reload();
 }
 
-// Arriba a la derecha: qué versión tienes y si hay otra publicada. Al tocarla, el detalle.
+// Al pie de la página (en pantallas anchas, al pie del menú): qué versión tienes y si hay otra publicada. Al tocarla, el detalle.
 export function VersionBadge() {
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<Remote>({ state: 'checking' });
@@ -47,7 +47,7 @@ export function VersionBadge() {
   const outdated = remote.state === 'ok' && remote.build.commit !== CURRENT_BUILD.commit;
 
   return (
-    <div className="version">
+    <div className={`version${outdated ? ' has-update' : ''}`}>
       <button type="button" className={`version-badge${outdated ? ' outdated' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {label(CURRENT_BUILD)}
         {outdated && <span className="version-dot" aria-label="Hay una versión nueva" />}

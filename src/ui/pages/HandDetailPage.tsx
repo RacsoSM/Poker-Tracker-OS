@@ -87,7 +87,7 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
   if (hand === undefined) return <p className="muted page">Cargando…</p>;
 
   return (
-    <section className="page">
+    <section className="page narrow">
       <h1>Mano {hand.num ? `#${hand.num}` : hand.handId}</h1>
       {hand.num && <p className="muted small">ID de la sala: {hand.handId}</p>}
       {url && (
@@ -122,7 +122,7 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
               <div className="muted small">{toLocalInput(hand.playedAt).replace('T', ' ')}{wentToShowdown(hand) && ' · Showdown'}</div>
               {hand.score !== undefined && <div className="muted small">Puntuación: {hand.score} / 10</div>}
             </div>
-            <span className={signClass(hand.heroResultCny)}>{fmt(hand.heroResultCny)}</span>
+            <span className={`value ${signClass(hand.heroResultCny)}`}>{fmt(hand.heroResultCny)}</span>
           </div>
           {hand.kind === 'allin' && hand.allin && (
             <div className="notice">
