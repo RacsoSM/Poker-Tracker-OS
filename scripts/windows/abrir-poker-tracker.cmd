@@ -8,6 +8,8 @@ rem Las capturas anteriores a esta fecha (AAAAMMDD) se quedan donde estan.
 set "DESDE=20261231"
 set "ORIGEN=%USERPROFILE%\Downloads"
 set "DESTINO=%ORIGEN%\WPT"
+rem Aqui queda apuntado lo que hizo la ultima vez, por si algo no entra.
+set "REGISTRO=%DESTINO%\registro.txt"
 set "APP=https://pokertrackeros.netlify.app/"
 
 if not exist "%DESTINO%" mkdir "%DESTINO%"
@@ -21,20 +23,28 @@ if errorlevel 8 (
 )
 
 rem Cada captura de My stats recibe un numero libre, para no pisar la de otra sesion.
-pushd "%ORIGEN%"
-for /f "delims=" %%F in ('dir /b /a-d stats.* "stats (*).*" 2^>nul') do call :mover "%%F"
-popd
+>"%REGISTRO%" echo Version 3 - %DATE% %TIME%
+for %%E in (png jpg jpeg) do (
+  call :mover "%ORIGEN%\stats.%%E"
+  for /l %%I in (1,1,9) do call :mover "%ORIGEN%\stats (%%I).%%E"
+)
 start "" "%APP%"
 exit /b 0
 
 :mover
-if /i not "%~x1"==".png" if /i not "%~x1"==".jpg" if /i not "%~x1"==".jpeg" exit /b 0
+if not exist "%~1" exit /b 0
 set /a N=1
 :buscar
-if exist "%DESTINO%\stats-%N%.*" (
-  set /a N+=1
-  goto buscar
-)
+if not exist "%DESTINO%\stats-%N%.*" goto libre
+set /a N+=1
+goto buscar
+:libre
 move "%~1" "%DESTINO%\stats-%N%%~x1"
-if errorlevel 1 pause
+if errorlevel 1 (
+  >>"%REGISTRO%" echo No se pudo mover %~nx1
+  echo No se pudo mover la captura de My stats. Mira el mensaje de arriba.
+  pause
+  exit /b 1
+)
+>>"%REGISTRO%" echo %~nx1 paso a stats-%N%%~x1
 exit /b 0
