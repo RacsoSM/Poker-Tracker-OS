@@ -14,7 +14,7 @@ Lee con OCR, **dentro de tu móvil**, las capturas de "My stats" y las manos des
   - *Mano descargada* → se leen tus cartas, posición, tablero, resultado y, si fuiste all-in, tu equity y el bote. Los campos en **amarillo** son los que el lector no pudo confirmar: revísalos.
   - Si la app no reconoce el valor de una carta, elígelo con el selector. La app **aprende** esa carta para la próxima vez.
 - **Días:** tabla por día de juego (de 06:00 a 06:00, configurable) con tramos, manos, tiempo, resultado, calificación de la sesión (del 1 al 10, sale de las manos puntuadas por la IA o se escribe en el detalle del día), manos de 7 o menos y bb perdidas en ellas, ¥/h, bb/100, all-ins y "real − EV". Toca un día para ver el detalle.
-- **Gráficas:** resultado acumulado y all-ins real vs EV.
+- **Gráficas:** resultado, manos, tiempo, ¥/h y bb/100 del periodo; lo ganado o perdido en las manos con cada etiqueta (bien y mal jugadas, flips, coolers y bad beats); resultado acumulado, y all-ins real vs EV con tu suerte en ellos.
 - **Manos:** tu biblioteca de manos para estudiar, con etiquetas y notas. Cada mano tiene un número único (#120) que no cambia ni se repite entre sesiones; búscala por él.
 - **Etiquetas de la IA:** cada tanda pide a la IA la puntuación y las etiquetas de sus manos. En el detalle del día, **Pegar respuesta de Claude** pone de una vez la calificación del día (la media de sus manos puntuadas, cada una con el peso de su bote), las etiquetas y las notas de jugadores.
 - **Jugadores:** notas de tus rivales, con buscador. Añádelas a mano o pega la respuesta de la IA a una tanda: la app saca las notas del bloque «NOTAS DE JUGADORES».
