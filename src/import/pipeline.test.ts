@@ -49,7 +49,8 @@ describe('analyzeFile', () => {
     const a = await analyzeFile(file(SUMMARY_PNG), deps(engine));
     expect(a.kind).toBe('summary');
     if (a.kind === 'summary') expect(a.draft).toMatchObject({ resultCny: -13, hands: 18, durationSec: 133 });
-    expect(engine.calls).toEqual(['block']);
+    // La captura entera, la ampliada, dos veces la línea de manos y duración y dos el importe.
+    expect(engine.calls).toEqual(Array(6).fill('block'));
   });
   it('mano: pasada completa + 5 columnas + mesa', async () => {
     const ocr = fixtureJson<HandOcr>('hand-1323539300829384704.ocr.json');

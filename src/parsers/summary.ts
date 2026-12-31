@@ -8,7 +8,8 @@ export interface SummaryDraft { resultCny: number | null; hands: number | null; 
 const RESULT = new RegExp(`(${SIGN})?\\s*${CURRENCY}\\s*(${AMOUNT})`, 'i');
 // "18 hands" en inglés, "29 manos" en español.
 const HANDS = /(\d[\d.,]*)\s*(?:hands|manos)/i;
-const DURATION = /(\d{1,3}):(\d{2}):(\d{2})/;
+// Unos minutos o segundos de 60 o más son una cifra mal leída.
+const DURATION = /(\d{1,3}):([0-5]\d):([0-5]\d)/;
 const MIN_CONF = 60;
 
 export function emptySummaryDraft(): SummaryDraft {

@@ -2,10 +2,11 @@ import type { Stakes } from '../domain/types';
 import type { RGBA } from '../image/rgba';
 import { ocrColumns, ocrTable } from '../ocr/columns';
 import type { OcrEngine } from '../ocr/engine';
+import { ocrSummary } from '../ocr/summary';
 import { detectKind } from '../parsers/detect';
 import { emptyHandDraft, parseHand, type HandDraft } from '../parsers/hand';
 import { buildHandLayout } from '../parsers/handLayout';
-import { parseSummary, type SummaryDraft } from '../parsers/summary';
+import type { SummaryDraft } from '../parsers/summary';
 import type { RankTemplate } from '../vision/glyph';
 import { syntheticHandId } from './syntheticId';
 
@@ -44,7 +45,7 @@ export async function analyzeFile(file: IncomingFile, deps: AnalyzeDeps): Promis
   const image = await deps.decode(file);
   const full = await deps.engine.recognize(file.bytes, 'block');
   const kind = detectKind(full);
-  if (kind === 'summary') return { kind, draft: parseSummary(full), image };
+  if (kind === 'summary') return { kind, draft: await ocrSummary(deps.engine, image, full), image };
   if (kind === 'unknown') return { kind, image };
   const now = (deps.now ?? Date.now)();
   const layout = buildHandLayout(image, full, deps.templates);
