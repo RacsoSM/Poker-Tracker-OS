@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useDb } from '../../db/context';
 import { addPlayerNotes, applyReview } from '../../db/repo';
 import { formatCard } from '../../domain/cards';
+import { ratingsByDay } from '../../domain/dayRating';
 import { fmtDay } from '../../domain/format';
 import { parseHandTags, planHandTags } from '../../domain/handTags';
 import { findNoteHand, mergeNotes, parseNotes, playerKey, type NoteInput } from '../../domain/playerNotes';
@@ -19,13 +20,14 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
   onCancel: () => void;
 }) {
   const db = useDb();
-  const savedRatings = useLiveQuery(async () => new Map((await db.dayRatings.toArray()).map((r) => [r.id, r.rating])), [db]);
+  const savedRatings = useLiveQuery(() => db.dayRatings.toArray(), [db]);
+  const current = savedRatings && ratingsByDay(savedRatings, hands, settings);
   const [text, setText] = useState('');
   const { saving, error, run } = useSafeSave();
   const { found, notes } = parseNotes(text);
   const tagged = parseHandTags(text);
-  const { changes, same, problems, ratings } = planHandTags(tagged.rows, hands, settings.dayCutoffHour);
-  const newRatings = ratings.filter((r) => savedRatings && savedRatings.get(r.id) !== r.rating);
+  const { changes, same, problems, ratings } = planHandTags(tagged.rows, hands, settings);
+  const newRatings = ratings.filter((r) => current && current.get(r.id) !== r.rating);
   const inputs = notes.map((n): NoteInput => {
     const hand = findNoteHand(n, hands, settings.dayCutoffHour);
     return { player: n.player, text: n.text, source: 'ia', ...(n.color ? { color: n.color } : {}), ...(n.day ? { day: n.day } : {}), ...(hand ? { handRef: hand.id } : {}) };
@@ -35,7 +37,7 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
   const painted = new Set(existing.filter((n) => recoloredIds.has(n.id)).map((n) => playerKey(n.player))).size;
 
   const save = async () => {
-    await applyReview(db, changes.map(({ hand, tags, score }) => ({ id: hand.id, tags, score })), newRatings.map(({ id, rating }) => ({ id, rating })));
+    await applyReview(db, changes.map(({ hand, tags, score }) => ({ id: hand.id, tags, score })), ratings.map((r) => r.id));
     const saved = await addPlayerNotes(db, inputs);
     onDone([
       ...newRatings.map((r) => `Calificación del ${fmtDay(r.id)}: ${r.rating}.`),
@@ -66,8 +68,8 @@ export function PasteReplyForm({ existing, hands, settings, onDone, onCancel }: 
       )}
       {newRatings.map((r) => (
         <div key={r.id} className="notice" role="status">
-          Calificación del {fmtDay(r.id)}: <strong>{r.rating}</strong> (media de {r.scored} de las {r.total} manos guardadas)
-          {savedRatings?.has(r.id) && <div className="small">Antes: {savedRatings.get(r.id)}</div>}
+          Calificación del {fmtDay(r.id)}: <strong>{r.rating}</strong> (media de {r.scored} de las {r.total} manos guardadas; las de bote grande pesan más)
+          {current?.has(r.id) && <div className="small">Antes: {current.get(r.id)}</div>}
         </div>
       ))}
       {changes.length > 0 && (

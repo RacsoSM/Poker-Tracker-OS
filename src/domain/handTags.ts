@@ -1,7 +1,8 @@
+import { scoreHands } from './dayRating';
 import { fmtTime, parseDecimal } from './format';
 import { NOTES_HEADER } from './playerNotes';
 import { BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, playingDay, STUDY_TAG, WELL_PLAYED_TAG } from './stats';
-import type { DayRating, Hand } from './types';
+import type { Hand, Settings } from './types';
 
 /** Encabezado del bloque de etiquetas que se le pide a la IA; le sigue el día (AAAA-MM-DD). */
 export const TAGS_HEADER = 'ETIQUETAS DE MANOS';
@@ -46,12 +47,13 @@ export function parseHandTags(text: string): { found: boolean; rows: ParsedTags[
 }
 
 export interface TagChange { hand: Hand; tags: string[]; score?: number }
-/** Calificación que le queda a un día: la media de sus manos puntuadas (`scored` de las `total` guardadas). */
-export interface DayScore extends DayRating { scored: number; total: number }
+/** Calificación que le queda a un día por sus manos puntuadas (`scored` de las `total` guardadas). */
+export interface DayScore { id: string; rating: number; scored: number; total: number }
 export interface TagPlan { changes: TagChange[]; same: number; problems: string[]; ratings: DayScore[] }
 
 /** Qué cambiaría en las manos guardadas. Ante la duda (no existe, no cuadra la hora, línea contradictoria) la mano no se toca. */
-export function planHandTags(rows: ParsedTags[], hands: Hand[], cutoffHour: number): TagPlan {
+export function planHandTags(rows: ParsedTags[], hands: Hand[], settings: Pick<Settings, 'dayCutoffHour' | 'stakes'>): TagPlan {
+  const cutoffHour = settings.dayCutoffHour;
   const byNum = new Map(hands.map((h) => [h.num, h]));
   const plan: TagPlan = { changes: [], same: 0, problems: [], ratings: [] };
   const scores = new Map(hands.map((h) => [h.id, h.score]));
@@ -77,10 +79,9 @@ export function planHandTags(rows: ParsedTags[], hands: Hand[], cutoffHour: numb
   }
   // Cuentan también las manos puntuadas antes: así, al pegar una tanda tras otra, la nota acaba siendo la de todo el día.
   for (const day of days) {
-    const ofDay = hands.filter((h) => playingDay(h.playedAt, cutoffHour) === day);
-    const scored = ofDay.flatMap((h) => scores.get(h.id) ?? []);
-    const mean = scored.reduce((a, b) => a + b, 0) / scored.length;
-    plan.ratings.push({ id: day, rating: Math.round(mean * 10) / 10, scored: scored.length, total: ofDay.length });
+    const ofDay = hands.filter((h) => playingDay(h.playedAt, cutoffHour) === day).map((h): Hand => ({ ...h, score: scores.get(h.id) }));
+    const rating = scoreHands(ofDay, settings.stakes);
+    if (rating !== null) plan.ratings.push({ id: day, rating, scored: ofDay.filter((h) => h.score !== undefined).length, total: ofDay.length });
   }
   return plan;
 }

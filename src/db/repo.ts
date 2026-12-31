@@ -1,6 +1,6 @@
 import { mergeNotes, playerKey, type NoteInput } from '../domain/playerNotes';
 import { playingDay } from '../domain/stats';
-import { DEFAULT_SETTINGS, type DayRating, type Hand, type HandValues, type PlayerNote, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
+import { DEFAULT_SETTINGS, type Hand, type HandValues, type PlayerNote, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
 import { GLYPH_VERSION, glyphFromString, type RankTemplate } from '../vision/glyph';
 import { loadSeedTemplates } from '../vision/seeds';
 import type { PtDb, StoredTemplate } from './db';
@@ -108,11 +108,11 @@ export async function setHandTag(db: PtDb, id: string, tag: string, on: boolean,
   });
 }
 
-/** Pone a cada mano las etiquetas (sustituyen a las que tuviera) y la puntuación, si viene, y a cada día su calificación. */
-export async function applyReview(db: PtDb, changes: { id: string; tags: string[]; score?: number }[], ratings: DayRating[]): Promise<void> {
+/** Pone a cada mano las etiquetas (sustituyen a las que tuviera) y la puntuación, si viene. En `ratedDays` pasa a mandar la calificación que sale de las manos: se quita la escrita a mano. */
+export async function applyReview(db: PtDb, changes: { id: string; tags: string[]; score?: number }[], ratedDays: string[]): Promise<void> {
   await db.transaction('rw', db.hands, db.dayRatings, async () => {
     for (const { id, tags, score } of changes) await db.hands.update(id, { tags, ...(score === undefined ? {} : { score }) });
-    for (const { id, rating } of ratings) await db.dayRatings.put({ id, rating });
+    await db.dayRatings.bulkDelete(ratedDays);
   });
 }
 
@@ -157,10 +157,10 @@ export async function deletePlayerNote(db: PtDb, id: string): Promise<void> {
   await db.playerNotes.delete(id);
 }
 
-/** Pone la calificación general de un día; `null` la quita. */
+/** Pone a mano la calificación de un día; `null` la quita y vuelve a mandar la de sus manos. */
 export async function setDayRating(db: PtDb, day: string, rating: number | null): Promise<void> {
   if (rating === null) await db.dayRatings.delete(day);
-  else await db.dayRatings.put({ id: day, rating });
+  else await db.dayRatings.put({ id: day, rating, manual: true });
 }
 
 export async function addTemplates(db: PtDb, ts: Omit<StoredTemplate, 'id'>[]): Promise<void> {

@@ -82,6 +82,9 @@ export function isBadBeat(h: Hand): boolean {
   return h.tags.includes(BAD_BEAT_TAG);
 }
 
+/** Hasta esta puntuación, una mano tuvo un error que cuenta: la app dice cuántas hubo y cuánto se perdió en ellas. */
+export const LOW_SCORE = 7;
+
 export interface Aggregate {
   chunks: number;
   hands: number;
@@ -114,6 +117,12 @@ export interface Aggregate {
   coolerOrFlipCny: number;
   /** Lo mismo, contando también los bad beats. */
   coolerFlipOrBadBeatCny: number;
+  /** Manos con puntuación. */
+  scored: number;
+  /** Las puntuadas con `LOW_SCORE` o menos. */
+  lowScored: number;
+  /** Lo que se perdió en ellas (cero o negativo); lo ganado en otras no lo compensa. */
+  lowScoredLossCny: number;
 }
 
 export interface DayStats extends Aggregate { day: string }
@@ -131,6 +140,7 @@ export function aggregate(chunks: SessionChunk[], hands: Hand[]): Aggregate {
   const flipHands = hands.filter(isFlip);
   const badBeatHands = hands.filter(isBadBeat);
   const badPlayHands = hands.filter(isBadPlay);
+  const lowScoredHands = hands.filter((h) => h.score !== undefined && h.score <= LOW_SCORE);
   return {
     chunks: chunks.length,
     hands: handCount,
@@ -155,6 +165,9 @@ export function aggregate(chunks: SessionChunk[], hands: Hand[]): Aggregate {
     badBeatCny: round2(sum(badBeatHands.map((h) => h.heroResultCny))),
     coolerOrFlipCny: round2(sum(hands.filter((h) => isCooler(h) || isFlip(h)).map((h) => h.heroResultCny))),
     coolerFlipOrBadBeatCny: round2(sum(hands.filter((h) => isCooler(h) || isFlip(h) || isBadBeat(h)).map((h) => h.heroResultCny))),
+    scored: hands.filter((h) => h.score !== undefined).length,
+    lowScored: lowScoredHands.length,
+    lowScoredLossCny: round2(sum(lowScoredHands.map((h) => Math.min(0, h.heroResultCny)))),
   };
 }
 

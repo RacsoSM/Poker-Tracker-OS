@@ -7,7 +7,7 @@ import { DbProvider } from '../../db/context';
 import { PtDb } from '../../db/db';
 import { numberHands } from '../../db/numbering';
 import { addChunk, addHand } from '../../db/repo';
-import { DEFAULT_SETTINGS } from '../../domain/types';
+import { DEFAULT_SETTINGS, type Card } from '../../domain/types';
 import { DayDetailPage } from './DayDetailPage';
 
 const DAY = '2026-12-23';
@@ -36,7 +36,7 @@ describe('calificación del día', () => {
   it('se guarda al escribirla (con coma o punto) y se quita al vaciarla', async () => {
     const { db, input } = await open();
     await userEvent.type(input, '7,5');
-    await waitFor(async () => expect(await db.dayRatings.get(DAY)).toEqual({ id: DAY, rating: 7.5 }));
+    await waitFor(async () => expect(await db.dayRatings.get(DAY)).toEqual({ id: DAY, rating: 7.5, manual: true }));
     await userEvent.tab();
     await waitFor(() => expect(input).toHaveValue('7.5'));
     await userEvent.clear(input);
@@ -47,6 +47,41 @@ describe('calificación del día', () => {
     const { db, input } = await open();
     await userEvent.type(input, '11');
     expect(screen.getByRole('alert')).toHaveTextContent('del 1 al 10');
+    await waitFor(async () => expect(await db.dayRatings.count()).toBe(0));
+  });
+});
+
+describe('calificación según las manos', () => {
+  const study = (min: number, heroResultCny: number) => ({
+    handId: `m${min}`, playedAt: new Date(2026, 11, 23, 21, min).getTime(), heroPosition: 'BTN' as const,
+    heroCards: [{ rank: 'A' as const, suit: 's' as const }, { rank: 'K' as const, suit: 's' as const }] as [Card, Card], board: [], heroResultCny, kind: 'study' as const, tags: [],
+  });
+
+  it('pesa cada mano por su bote, dice lo que costaron las de 7 o menos y vuelve a mandar al borrar la escrita a mano', async () => {
+    const { db, input } = await open();
+    const small = await addHand(db, study(1, 10));
+    const big = await addHand(db, study(2, -190));
+    await db.hands.update(small.id, { score: 10 });
+    await db.hands.update(big.id, { score: 5 });
+    await waitFor(() => expect(input).toHaveValue('5.3'));
+    expect(screen.getByText('1 (-95 bb)')).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, '8');
+    await userEvent.tab();
+    expect(await screen.findByText(/Puesta a mano\. Por tus manos: 5\.3/)).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.tab();
+    await waitFor(() => expect(input).toHaveValue('5.3'));
+    expect(await db.dayRatings.count()).toBe(0);
+  });
+
+  it('escribir algo que no vale no convierte la de las manos en escrita a mano', async () => {
+    const { db, input } = await open();
+    const h = await addHand(db, study(1, 10));
+    await db.hands.update(h.id, { score: 9 });
+    await waitFor(() => expect(input).toHaveValue('9'));
+    await userEvent.type(input, '9');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
     await waitFor(async () => expect(await db.dayRatings.count()).toBe(0));
   });
 });
@@ -68,7 +103,8 @@ describe('pegar la respuesta de Claude', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Guardar calificación, etiquetas y nota' }));
     await screen.findByText('Calificación del 23/12/2026: 8.5. Actualicé 1 mano. Guardé 1 nota.');
     expect(await db.hands.get(hand.id)).toMatchObject({ tags: ['cooler', 'bien jugada'], score: 8.5 });
-    expect(await db.dayRatings.get(DAY)).toEqual({ id: DAY, rating: 8.5 });
+    // Sale de las manos: no se guarda aparte.
+    expect(await db.dayRatings.count()).toBe(0);
     await waitFor(() => expect(screen.getByLabelText('Calificación')).toHaveValue('8.5'));
     expect((await db.playerNotes.toArray())[0]).toMatchObject({ player: 'Roca', handRef: hand.id });
   });

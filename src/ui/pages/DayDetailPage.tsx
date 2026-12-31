@@ -157,10 +157,11 @@ export function DayDetailPage() {
   const chunks = data.chunks.filter((c) => playingDay(c.startedAt, cutoff) === day).sort((a, b) => a.startedAt - b.startedAt);
   const hands = data.hands.filter((h) => playingDay(h.playedAt, cutoff) === day).sort((a, b) => a.playedAt - b.playedAt);
   const ids = hands.map((h) => h.id);
+  const stats = aggregate(chunks, hands);
   return (
     <section className="page">
       <h1>{fmtDay(day)}</h1>
-      <StatCards stats={aggregate(chunks, hands)} rating={<DayRatingCard key={day} day={day} />} />
+      <StatCards stats={stats} rating={<DayRatingCard key={day} day={day} hands={hands} stats={stats} stakes={settings.stakes} />} />
       {hands.length > 0 && <DayAnalysis day={day} chunks={chunks} hands={hands} settings={settings} />}
       {hands.length > 0 && <PasteReply hands={data.hands} settings={settings} />}
       <h2>Tramos ({chunks.length})</h2>

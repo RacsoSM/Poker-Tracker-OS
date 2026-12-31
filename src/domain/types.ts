@@ -52,7 +52,7 @@ export interface Hand {
   /** Llegó a showdown. Los all-ins siempre cuentan como showdown; ausente en manos guardadas antes de existir el campo. */
   showdown?: boolean;
   tags: string[];
-  /** Puntuación de mis decisiones (1 a 10) que dio la IA. De su media sale la calificación del día. */
+  /** Puntuación de mis decisiones (1 a 10) que dio la IA. De ellas sale la calificación del día (ver `dayRating.ts`). */
   score?: number;
   note?: string;
   /** Ausente en las manos agregadas a mano (no tienen captura). */
@@ -80,11 +80,13 @@ export interface PlayerNote {
   createdAt: number;
 }
 
-/** Calificación general que doy a la sesión de un día de juego, del 1 al 10. */
+/** Calificación de un día de juego guardada, del 1 al 10. Sin ella, la del día se calcula con sus manos (`resolveRating`). */
 export interface DayRating {
   /** Día de juego (AAAA-MM-DD). */
   id: string;
   rating: number;
+  /** La escribí yo. Ausente en las guardadas antes de existir el campo. */
+  manual?: boolean;
 }
 
 export type HandValues = Omit<Hand, 'id' | 'num' | 'score' | 'createdAt' | 'imageId'>;
