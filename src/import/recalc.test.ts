@@ -14,7 +14,7 @@ const draft = (p: Partial<HandDraft>): HandDraft => ({ ...emptyHandDraft(), unce
 
 describe('reanalyzedHand', () => {
   it('rehace el bote y la inversión del all-in; respeta equity, resultado y etiquetas', () => {
-    const r = reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.24, potContested: 437.4, heroInvested: 215.2 }, showdown: true }))!;
+    const r = reanalyzedHand(saved, draft({ kind: 'allin', heroResultCny: 222.2, allin: { street: 'turn', heroEquity: 0.24, potContested: 437.4, heroInvested: 215.2 }, showdown: true }), 2)!;
     expect(r.hand.allin).toEqual({ street: 'turn', heroEquity: 0.23, potContested: 437.4, heroInvested: 215.2 });
     expect(r.hand.heroResultCny).toBe(222.2);
     expect(r.hand.tags).toEqual(['cooler']);
@@ -23,17 +23,51 @@ describe('reanalyzedHand', () => {
 
   it('corrige el showdown de una mano sin all-in', () => {
     const h: Hand = { ...saved, kind: 'study', allin: undefined, showdown: true };
-    const r = reanalyzedHand(h, draft({ showdown: false }))!;
+    const r = reanalyzedHand(h, draft({ showdown: false }), 2)!;
     expect(r.hand.showdown).toBe(false);
     expect(r.change.showdown).toEqual({ before: true, after: false });
   });
 
   it('no toca nada si no se pudo leer o no cambia', () => {
-    expect(reanalyzedHand({ ...saved, kind: 'study', allin: undefined }, draft({ showdown: null }))).toBeNull();
-    expect(reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.23, potContested: 350.4, heroInvested: 128.2 } }))).toBeNull();
+    expect(reanalyzedHand({ ...saved, kind: 'study', allin: undefined }, draft({ showdown: null }), 2)).toBeNull();
+    expect(reanalyzedHand(saved, draft({ kind: 'allin', heroResultCny: 222.2, allin: { street: 'turn', heroEquity: 0.23, potContested: 350.4, heroInvested: 128.2 } }), 2)).toBeNull();
   });
 
   it('si el bote nuevo queda en duda, deja el guardado', () => {
-    expect(reanalyzedHand(saved, draft({ kind: 'allin', allin: { street: 'turn', heroEquity: 0.23, potContested: 440, heroInvested: 215.2 }, uncertain: ['allin'] }))).toBeNull();
+    expect(reanalyzedHand(saved, draft({ kind: 'allin', heroResultCny: 222.2, allin: { street: 'turn', heroEquity: 0.23, potContested: 440, heroInvested: 215.2 }, uncertain: ['allin'] }), 2)).toBeNull();
+  });
+
+  it('captura en BB: pasa a yuanes el resultado guardado en BB, y no toca uno ya corregido (mano #887)', () => {
+    const h: Hand = { ...saved, kind: 'study', allin: undefined, heroResultCny: 15.5, num: 887 };
+    const d = draft({ unit: 'BB', heroResultCny: 31, showdown: true });
+    const r = reanalyzedHand(h, d, 2)!;
+    expect(r.hand.heroResultCny).toBe(31);
+    expect(r.change).toMatchObject({ num: 887, result: { before: 15.5, after: 31 } });
+    expect(reanalyzedHand({ ...h, heroResultCny: 31 }, d, 2)).toBeNull();
+    // En una captura en yuanes, un resultado distinto es una corrección a mano: se respeta.
+    expect(reanalyzedHand(h, draft({ heroResultCny: 31, showdown: true }), 2)).toBeNull();
+  });
+
+  it('cuenta un all-in que se había guardado sin equity (mano #839)', () => {
+    const h: Hand = { ...saved, kind: 'study', allin: undefined, heroResultCny: 257 };
+    const allin = { street: 'turn' as const, heroEquity: 0.75, potContested: 509, heroInvested: 252 };
+    const r = reanalyzedHand(h, draft({ kind: 'allin', heroResultCny: 257, allin }), 2)!;
+    expect(r.hand).toMatchObject({ kind: 'allin', allin, showdown: true });
+    expect(r.change.ev).toEqual({ before: null, after: 129.75 });
+    // Si el resultado se corrigió a mano, el bote leído no corresponde.
+    expect(reanalyzedHand({ ...h, heroResultCny: 100 }, draft({ kind: 'allin', heroResultCny: 257, allin, showdown: true }), 2)).toBeNull();
+  });
+
+  it('corrige una equity mal leída, pero respeta la guardada si solo difiere en el redondeo', () => {
+    const allin = { street: 'turn' as const, heroEquity: 0.44, potContested: 350.4, heroInvested: 128.2 };
+    expect(reanalyzedHand(saved, draft({ kind: 'allin', heroResultCny: 222.2, allin }), 2)!.hand.allin!.heroEquity).toBe(0.44);
+    expect(reanalyzedHand(saved, draft({ kind: 'allin', heroResultCny: 222.2, allin: { ...allin, heroEquity: 0.25 } }), 2)).toBeNull();
+  });
+
+  it('quita "revisar" solo cuando no queda ninguna duda', () => {
+    const h: Hand = { ...saved, tags: ['revisar', 'cooler'] };
+    const d = draft({ kind: 'allin', heroResultCny: 222.2, allin: { ...saved.allin! } });
+    expect(reanalyzedHand(h, d, 2)).toMatchObject({ hand: { tags: ['cooler'] }, change: { reviewed: true } });
+    expect(reanalyzedHand(h, { ...d, uncertain: ['heroPosition'] }, 2)).toBeNull();
   });
 });

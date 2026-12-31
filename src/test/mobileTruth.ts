@@ -1,7 +1,8 @@
 import type { Position, Street } from '../domain/types';
 
 // Verdad de las capturas del móvil 03–21 (leídas a ojo). `result: null` cuando la captura
-// viene cortada y no enseña el resultado del héroe; `allin` solo cuando la app muestra equity.
+// viene cortada y no enseña el resultado del héroe; `allin` cuando la app muestra equity o
+// se puede calcular con las cartas a la vista (16: el rival ya no tenía outs).
 export interface MobileTruth {
   png: string;
   cards: string;
@@ -25,7 +26,7 @@ export const MOBILE_TRUTH: MobileTruth[] = [
   { png: 'mobile-hand-13.png', cards: '4h4c', board: 'AsAc7sThKc', position: 'HJ', result: -37 },
   { png: 'mobile-hand-14.png', cards: 'AhAd', board: '5h3c6h2c6c', position: 'UTG', result: -146 },
   { png: 'mobile-hand-15.png', cards: 'KhJd', board: '3d3cJs4h3s', position: 'SB', result: -63 },
-  { png: 'mobile-hand-16.png', cards: '5s5h', board: 'As5d3s8c2h', position: 'MP', result: 301.15 },
+  { png: 'mobile-hand-16.png', cards: '5s5h', board: 'As5d3s8c2h', position: 'MP', result: 301.15, allin: { street: 'turn', equity: 1 } },
   { png: 'mobile-hand-17.png', cards: 'KcJs', board: 'AcAs3dAhJh', position: null, result: null },
   { png: 'mobile-hand-18.png', cards: 'KhJs', board: 'QsTh7c5cKc', position: 'BTN', result: -121 },
   { png: 'mobile-hand-19.png', cards: 'JsJd', board: 'Qc7sKdJcQd', position: 'BTN', result: 88 },

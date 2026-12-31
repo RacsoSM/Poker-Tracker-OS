@@ -152,3 +152,73 @@ export function allinFromActions(a: HandActions): AllinInference | null {
   const pot = a.riverPot - outside + (inHeroPots[3] ?? 0);
   return { heroInvested: round2(hero), potContested: round2(pot), ambiguous: !consistent };
 }
+
+/** Fila de resultado de un jugador: lo que ganó o perdió y si enseña sus cartas. */
+export interface PlayerResult { net: number | null; shown: boolean }
+
+// Al leer cifras pequeñas se pierde a veces el último céntimo ("70.3" por "70.35").
+const CONFIRM_EPS = 0.1;
+
+/**
+ * Lo que se le pudo devolver a quien apostó de más, si cada jugador metió `invested` en total:
+ * el exceso de alguna calle, lo que el héroe puso por encima, o una apuesta preflop más alta.
+ */
+function uncalledAmounts(a: HandActions, invested: number): number[] {
+  const byStreet = streetTotals(a).map((m) => total(m) - total(capUncalled(m)));
+  const hero = heroInvestedFromActions(a) ?? 0;
+  const preflop = a.streets[0].map((x) => (x.amount ?? 0) - invested);
+  return [...byStreet, hero - invested, ...preflop].filter((x) => x > EPS);
+}
+
+/**
+ * Bote e inversión de un all-in entre el héroe y un solo rival, a partir de los resultados:
+ *   si pierde,  invertido = lo que perdió;             si gana,  invertido = lo ganado − dinero muerto
+ *   bote = 2 × invertido + dinero muerto
+ * El dinero muerto es lo que perdieron los que se retiraron, que nunca llevan seguro. El neto del
+ * rival no se usa (con seguro no dice lo que apostó), salvo para deducir lo de una fila que no se
+ * pudo leer: entre todos suman cero.
+ *
+ * No depende de reconocer al héroe en cada acción, que es donde falla `allinFromActions`. A cambio
+ * no sirve si el héroe cobró seguro o hubo bote dividido, así que `ambiguous` solo es false si el
+ * bote del river lo confirma: coincide, o lo que le sobra es justo una apuesta sin igualar.
+ */
+export function allinFromResults(hero: number, others: PlayerResult[], a: HandActions): AllinInference | null {
+  if (Math.abs(hero) < EPS || a.riverPot === null) return null;
+  const rivals = others.filter((o) => o.shown || (hero < 0 && o.net !== null && o.net > 0)).filter((o) => hero > 0 || o.net === null || o.net > 0);
+  const riverPot = a.riverPot;
+  const found = rivals.flatMap((rival) => {
+    const folded = others.filter((o) => o !== rival);
+    if (folded.some((o) => o.net !== null && o.net > 0)) return [];
+    let dead = folded.reduce((x, o) => x - (o.net ?? 0), 0);
+    if (folded.some((o) => o.net === null)) {
+      if (rival.net === null) return [];
+      const missing = hero + rival.net - dead;
+      if (missing < -EPS) return [];
+      dead += missing;
+    }
+    const invested = hero < 0 ? -hero : hero - dead;
+    const pot = 2 * invested + dead;
+    // Quien se retiró no puede haber metido más que los que llegaron al final.
+    if (invested <= EPS || pot > riverPot + CONFIRM_EPS || folded.some((o) => -(o.net ?? 0) > invested + EPS)) return [];
+    const extra = riverPot - pot;
+    const confirmed = Math.abs(extra) <= CONFIRM_EPS || uncalledAmounts(a, invested).some((u) => Math.abs(u - extra) <= CONFIRM_EPS);
+    return [{ heroInvested: round2(invested), potContested: round2(pot), ambiguous: !confirmed }];
+  });
+  const sure = found.filter((f) => !f.ambiguous);
+  return sure.length === 1 ? sure[0] : found.length === 1 ? found[0] : null;
+}
+
+/** Si el resultado del héroe es uno de los tres posibles con ese bote: perderlo, ganarlo o partirlo. */
+export function matchesResult(r: AllinInference, hero: number): boolean {
+  return [0, r.potContested / 2, r.potContested].some((won) => Math.abs(won - r.heroInvested - hero) <= EPS);
+}
+
+/**
+ * Calle del all-in: la última con acciones, si alguien se quedó sin fichas en ella antes del river.
+ * null si después se siguió apostando o pasando, o si nadie fue all-in.
+ */
+export function allinStreet(a: HandActions): 'preflop' | 'flop' | 'turn' | null {
+  const last = a.streets.reduce((x, s, i) => (s.length ? i : x), -1);
+  if (last < 0 || last > 2 || !a.streets[last].some((x) => x.allIn)) return null;
+  return (['preflop', 'flop', 'turn'] as const)[last];
+}
