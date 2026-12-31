@@ -103,8 +103,8 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 .list-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border-radius: 8px; }
 .list-item .grow { flex: 1; min-width: 0; }
 
-/* Manos: una fila por mano; en pantallas anchas, varias columnas. */
-.hand-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 2px 12px; border-radius: 8px; overflow: hidden; }
+/* Manos: una sola lista vertical, también en pantallas anchas. */
+.hand-list { display: flex; flex-direction: column; gap: 2px; border-radius: 8px; overflow: hidden; }
 .hand-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 12px; background: var(--surface); text-decoration: none; }
 .hand-row:hover { background: var(--surface-2); }
 .hand-row:focus-visible { outline-offset: -2px; }
@@ -266,5 +266,14 @@ fieldset.field label { display: flex; align-items: center; gap: 8px; min-height:
   .sh-panel { grid-column: span 7; }
   .dash.halves > * { grid-column: span 6; }
   .sh-cell { height: 23px; }
+  /* Con sitio de sobra, el tablero va en su propia columna y más grande. */
+  .hand-list { width: 100%; max-width: 1100px; }
+  .hand-row { gap: 20px; padding: 6px 20px; }
+  .hand-info { flex-direction: row; align-items: center; gap: 20px; }
+  .hand-info > :first-child { flex: none; width: 200px; }
+  .hand-info > :last-child { font-size: 1.05rem; }
+  .hand-marks { gap: 10px; }
+  .hand-row .value { min-width: 110px; }
 }
+@media (min-width: 960px) and (max-width: 1240px) { .chart-panel { grid-column: span 7; } .tag-panel { grid-column: span 5; } }
 @media (max-height: 640px) and (min-width: 960px) { .main-nav a { min-height: 52px; } .main-nav { gap: 0; } }
