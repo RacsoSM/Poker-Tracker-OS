@@ -42,6 +42,9 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 .value { font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; }
 .notice, .warning { margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--selected); }
 .warning { background: #3a2f0b; }
+.folder-banner { display: flex; flex-direction: column; gap: 8px; }
+.folder-banner:not(:empty) { margin-bottom: 12px; }
+.folder-banner div > p { margin: 0 0 8px; }
 
 /* Título y periodo. En el celular se deja sitio a la derecha para «Subir». */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding-right: 104px; }

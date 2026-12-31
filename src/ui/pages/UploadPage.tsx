@@ -15,6 +15,7 @@ import { emptySummaryDraft } from '../../parsers/summary';
 import { HandForm } from '../components/HandForm';
 import { autoHandValues, handStateFromDraft, REVIEW_TAG } from '../components/handValidation';
 import { SummaryForm, type SummaryValues } from '../components/SummaryForm';
+import { readPending, scanFolder } from '../folderImport';
 import { useObjectUrl, useSettings } from '../hooks';
 
 type State =
@@ -51,8 +52,9 @@ export function UploadPage() {
   const heroName = settings?.heroName;
 
   useEffect(() => {
-    if (params.get('shared') !== '1') return;
-    void takeSharedFiles().then((files) => {
+    const pending = params.get('pendientes') === '1';
+    if (params.get('shared') !== '1' && !pending) return;
+    void (pending ? readPending() : takeSharedFiles()).then((files) => {
       if (files.length) {
         setQueue(files);
         setIndex(0);
@@ -124,6 +126,7 @@ export function UploadPage() {
       setState({ status: 'idle' });
       const b = batch.current;
       batch.current = { ...EMPTY_BATCH };
+      void scanFolder(); // las que se completaron aquí dejan de estar pendientes
       if (b.saved || b.duplicates) setFinished(b);
       else navigate('/dias');
     }

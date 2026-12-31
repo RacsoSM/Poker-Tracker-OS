@@ -5,6 +5,7 @@ import { saveSettings } from '../../db/repo';
 import { parseDecimal } from '../../domain/format';
 import { dayKey } from '../../domain/stats';
 import type { Settings } from '../../domain/types';
+import { FolderSection } from '../components/FolderImport';
 import { RecalcSection } from '../components/RecalcSection';
 import { SyncSection } from '../components/SyncSection';
 import { saveFile } from '../download';
@@ -132,6 +133,8 @@ export function SettingsPage() {
       </div>
 
       <div className="panel"><CurrencySection settings={settings} onSave={(s) => saveSettings(db, s)} /></div>
+
+      <div className="panel"><FolderSection /></div>
 
       <div className="panel"><SyncSection /></div>
 
