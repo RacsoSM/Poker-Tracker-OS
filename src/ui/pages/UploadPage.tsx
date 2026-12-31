@@ -159,7 +159,7 @@ export function UploadPage() {
 
   if (manual === 'hand' && !current) {
     return (
-      <section className="page">
+      <section className="page narrow">
         <h1>Agregar mano manualmente</h1>
         <HandForm
           initial={handStateFromDraft({ ...emptyHandDraft(), handId: manualHandId(), playedAt: Date.now(), uncertain: [] })}
@@ -182,7 +182,7 @@ export function UploadPage() {
 
   if (manual === 'session' && !current) {
     return (
-      <section className="page">
+      <section className="page narrow">
         <h1>Agregar sesión manualmente</h1>
         <SummaryForm
           initial={{ startedAt: Date.now(), resultCny: null, hands: null, durationSec: null }}
@@ -200,7 +200,7 @@ export function UploadPage() {
 
   if (finished && !current) {
     return (
-      <section className="page">
+      <section className="page narrow">
         <h1>Subir capturas</h1>
         <p role="status">
           {finished.saved === 1 ? '1 mano guardada' : `${finished.saved} manos guardadas`}
@@ -221,7 +221,7 @@ export function UploadPage() {
 
   if (!current) {
     return (
-      <section className="page">
+      <section className="page narrow">
         <h1>Subir capturas</h1>
         <p className="muted">Elige capturas de "My stats" o manos descargadas de WPT. Puedes elegir varias a la vez, o pegar con Ctrl+V la que tengas copiada.</p>
         {/* Editable solo para que el móvil ofrezca "Pegar" al mantener pulsado; no se puede escribir en él. */}
@@ -284,7 +284,7 @@ export function UploadPage() {
   }
 
   return (
-    <section className="page">
+    <section className="page narrow">
       <h1>Subir capturas</h1>
       <p className="muted">Captura {index + 1} de {queue.length}</p>
       {previewUrl && <img className="shot" src={previewUrl} alt="Captura a confirmar" />}

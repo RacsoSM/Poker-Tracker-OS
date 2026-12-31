@@ -26,10 +26,10 @@ async function open() {
 }
 
 describe('calificación del día', () => {
-  it('va justo después de tiempo, manos y resultado', async () => {
+  it('va justo después de resultado, manos y tiempo', async () => {
     await open();
     const labels = [...document.querySelectorAll('.stat-card .label')].map((l) => l.textContent);
-    expect(labels.slice(0, 4)).toEqual(['Tiempo', 'Manos', 'Resultado', 'Calificación']);
+    expect(labels.slice(0, 4)).toEqual(['Resultado', 'Manos', 'Tiempo', 'Calificación']);
     expect(new Set(labels).size).toBe(labels.length);
   });
 

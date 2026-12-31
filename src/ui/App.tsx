@@ -26,7 +26,6 @@ export function App() {
     <MoneyProvider>
       <HashRouter>
         <div className="app">
-          <VersionBadge />
           <main className="app-main">
             <Routes>
               <Route path="/" element={<Navigate to="/graficas" replace />} />
@@ -42,6 +41,7 @@ export function App() {
           </main>
           <Fab />
           <BottomNav />
+          <VersionBadge />
         </div>
       </HashRouter>
     </MoneyProvider>

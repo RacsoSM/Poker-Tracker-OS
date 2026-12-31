@@ -185,11 +185,12 @@ export function groupByDay(chunks: SessionChunk[], hands: Hand[], cutoffHour: nu
     .sort((a, b) => b.day.localeCompare(a.day));
 }
 
-export type Period = { kind: 'week' | 'month' | 'year' | 'all' } | { kind: 'range'; from: string; to: string };
+export type Period = { kind: 'today' | 'week' | 'month' | 'year' | 'all' } | { kind: 'range'; from: string; to: string };
 
 export function periodRange(p: Period, today: string): { from: string; to: string } | null {
   if (p.kind === 'all') return null;
   if (p.kind === 'range') return { from: p.from, to: p.to };
+  if (p.kind === 'today') return { from: today, to: today };
   const d = parseDay(today);
   if (p.kind === 'week') {
     const dow = (d.getDay() + 6) % 7;

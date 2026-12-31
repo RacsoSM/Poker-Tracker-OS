@@ -2,10 +2,8 @@ import { Link } from 'react-router-dom';
 import { fmtDay, fmtDuration, fmtNum, round2 } from '../../domain/format';
 import { LOW_SCORE, type Aggregate, type DayStats } from '../../domain/stats';
 import { DEFAULT_SETTINGS } from '../../domain/types';
-import { fmtLowScored, signClass } from '../format';
+import { fmtLowScored, fmtRating, signClass } from '../format';
 import { useMoney } from '../money';
-
-const fmtRating = (rating: number | undefined) => (rating === undefined ? '—' : String(Math.round(rating * 10) / 10));
 
 function StatCells({ s, rating, bb }: { s: Aggregate; rating: number | undefined; bb: number }) {
   const { fmt } = useMoney();

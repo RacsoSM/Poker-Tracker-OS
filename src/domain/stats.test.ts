@@ -148,6 +148,7 @@ describe('groupByDay', () => {
 
 describe('periodos', () => {
   it('calcula semana ISO, mes y año', () => {
+    expect(periodRange({ kind: 'today' }, '2026-09-25')).toEqual({ from: '2026-09-25', to: '2026-09-25' });
     expect(periodRange({ kind: 'week' }, '2026-09-25')).toEqual({ from: '2026-09-21', to: '2026-09-27' });
     expect(periodRange({ kind: 'month' }, '2026-09-25')).toEqual({ from: '2026-09-01', to: '2026-09-30' });
     expect(periodRange({ kind: 'year' }, '2026-09-25')).toEqual({ from: '2026-01-01', to: '2026-12-31' });

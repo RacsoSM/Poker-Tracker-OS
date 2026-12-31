@@ -24,6 +24,7 @@ export function StartingHandsSection({ hands, bbCny }: { hands: Hand[]; bbCny: n
   const selHands = selected ? hands.filter((h) => startingHandOf(h) === selected).sort((a, b) => b.playedAt - a.playedAt) : [];
   return (
     <>
+      <section className="panel sh-panel">
       <h2>Ganancias por mano inicial (bb)</h2>
       <p className="muted small">
         Cuenta solo las manos que has subido ({hands.length} en este periodo), en ciegas grandes de ¥{bbCny}.
@@ -56,31 +57,33 @@ export function StartingHandsSection({ hands, bbCny }: { hands: Hand[]; bbCny: n
         ))}
       </div>
       <p className="muted small">Arriba a la derecha, mismo palo (s); abajo a la izquierda, distinto palo (o). Toca una casilla para ver sus manos.</p>
+      </section>
 
       {selected && (
-        <>
-          <h3>{selected}</h3>
+        <section className="panel wide">
+          <h2>{selected}</h2>
           {sel ? (
             <>
-              <div className="stat-cards">
+              <div className="stat-strip">
                 <div className="stat-card"><div className="label">Total</div><div className={`value ${signClass(sel.bb)}`}>{fmtBb(sel.bb)}</div></div>
                 <div className="stat-card"><div className="label">Por mano</div><div className={`value ${signClass(sel.bbPerHand)}`}>{fmtBb(sel.bbPerHand)}</div></div>
                 <div className="stat-card"><div className="label">Manos</div><div className="value">{sel.count}</div></div>
                 <div className="stat-card"><div className="label">Ganadas / perdidas</div><div className="value">{sel.wins} / {sel.losses}</div></div>
               </div>
-              <div className="list">{selHands.map((h) => <HandRow key={h.id} hand={h} list={selHands.map((x) => x.id)} />)}</div>
+              <div className="hand-list">{selHands.map((h) => <HandRow key={h.id} hand={h} list={selHands.map((x) => x.id)} />)}</div>
             </>
           ) : (
             <p className="muted">No has subido manos con {selected} en este periodo.</p>
           )}
-        </>
+        </section>
       )}
 
-      <h3>Todas las manos iniciales</h3>
+      <section className="panel sh-table">
+      <h2>Todas las manos iniciales</h2>
       {rows.length === 0 ? (
         <p className="muted">No hay manos subidas en este periodo.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap tall">
           <table className="days-table">
             <thead><tr><th className="sticky">Mano</th><th>Manos</th><th>bb</th><th>bb/mano</th><th>G / P</th></tr></thead>
             <tbody>
@@ -97,6 +100,7 @@ export function StartingHandsSection({ hands, bbCny }: { hands: Hand[]; bbCny: n
           </table>
         </div>
       )}
+      </section>
     </>
   );
 }

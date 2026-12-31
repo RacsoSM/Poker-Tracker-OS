@@ -123,15 +123,19 @@ export function SettingsPage() {
   }
 
   return (
-    <section className="page">
+    <section className="page narrow">
       <h1>Ajustes</h1>
       {message && <p className="notice" role="status">{message}</p>}
+      <div className="panel">
+      <h2>Tu mesa</h2>
       <SettingsForm key={JSON.stringify(settings)} settings={settings} onSave={async (s) => { await saveSettings(db, s); setMessage('Ajustes guardados.'); }} />
+      </div>
 
-      <CurrencySection settings={settings} onSave={(s) => saveSettings(db, s)} />
+      <div className="panel"><CurrencySection settings={settings} onSave={(s) => saveSettings(db, s)} /></div>
 
-      <SyncSection />
+      <div className="panel"><SyncSection /></div>
 
+      <div className="panel">
       <h2>Copia de seguridad</h2>
       <p className="muted">
         Última copia: {settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString('es-MX') : 'nunca'}
@@ -156,8 +160,11 @@ export function SettingsPage() {
         />
       </label>
 
-      <RecalcSection settings={settings} />
+      </div>
 
+      <div className="panel"><RecalcSection settings={settings} /></div>
+
+      <div className="panel">
       <h2>Almacenamiento</h2>
       {persisted === false ? (
         <p className="warning">
@@ -166,6 +173,7 @@ export function SettingsPage() {
       ) : (
         <p className="muted">{persisted ? 'Almacenamiento permanente concedido.' : 'Estado de almacenamiento desconocido.'}</p>
       )}
+      </div>
       <p className="muted small">Poker Tracker-os v{__APP_VERSION__} · {__APP_COMMIT__}</p>
     </section>
   );
