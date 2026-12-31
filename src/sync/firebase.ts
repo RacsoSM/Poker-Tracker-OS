@@ -1,7 +1,7 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import {
-  collection, doc, getCountFromServer, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, where, writeBatch,
+  collection, doc, documentId, getCountFromServer, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore';
 import type { SyncKind } from '../db/db';
@@ -41,11 +41,11 @@ function fromBase64(b64: string): Uint8Array {
   return out;
 }
 
-const cursorOf = (t: Timestamp) => `${t.seconds}:${t.nanoseconds}`;
-function timestampOf(cursor: string | null): Timestamp {
-  if (!cursor) return new Timestamp(0, 0);
-  const [s, n] = cursor.split(':').map(Number);
-  return new Timestamp(s, n);
+// Los registros que se suben juntos comparten hora: sin el id, una página que corta un grupo se saltaría el resto.
+const cursorOf = (t: Timestamp, docId: string) => `${t.seconds}:${t.nanoseconds}:${docId}`;
+function parseCursor(cursor: string | null): { time: Timestamp; docId: string | null } {
+  const [s = '0', n = '0', ...id] = cursor ? cursor.split(':') : [];
+  return { time: new Timestamp(Number(s), Number(n)), docId: id.join(':') || null };
 }
 
 export function createFirestoreRemote(uid: string): Remote {
@@ -65,15 +65,17 @@ export function createFirestoreRemote(uid: string): Remote {
     },
 
     async pullRecords(after, max) {
-      const snap = await getDocs(query(records, where('updatedAt', '>', timestampOf(after)), orderBy('updatedAt'), limit(max)));
+      const { time, docId } = parseCursor(after);
+      const from = docId ? startAfter(time, docId) : startAfter(time);
+      const snap = await getDocs(query(records, orderBy('updatedAt'), orderBy(documentId()), from, limit(max)));
       return snap.docs.map((d): RemoteRecord => {
         const v = d.data();
-        return { kind: v.kind as SyncKind, id: v.id as string, json: v.json as string, deleted: v.deleted as boolean, cursor: cursorOf(v.updatedAt as Timestamp) };
+        return { kind: v.kind as SyncKind, id: v.id as string, json: v.json as string, deleted: v.deleted as boolean, cursor: cursorOf(v.updatedAt as Timestamp, d.id) };
       });
     },
 
     async countRecords(after) {
-      return (await getCountFromServer(query(records, where('updatedAt', '>', timestampOf(after))))).data().count;
+      return (await getCountFromServer(query(records, where('updatedAt', '>', parseCursor(after).time)))).data().count;
     },
 
     async putImage(id, img: RemoteImage) {

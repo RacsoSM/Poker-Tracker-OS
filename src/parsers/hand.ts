@@ -102,6 +102,12 @@ function columnPasses(ocr: HandOcr, layout: HandLayout, col: LayoutColumn): OcrW
 
 const rowHeight = (row: RowBox) => row.y1 - row.y0;
 
+// Lo que ocupa el nombre al principio de cada fila: el tercio de arriba de la más baja, que es un
+// "Fold". A esa altura no se buscan acciones: hay apodos con "fold" dentro.
+function nameHeight(layout: HandLayout): number {
+  return 0.35 * Math.min(...LAYOUT_COLUMNS.flatMap((col) => layout.columns[col].rows.map(rowHeight)));
+}
+
 // La columna RIVER empieza con las acciones del river, si las hubo, y acaba con una fila por
 // jugador con su resultado. Esas últimas son el bloque final de filas igual de altas y sin verbo.
 function resultRows(ocr: HandOcr, layout: HandLayout): RowBox[] {
@@ -112,6 +118,7 @@ function resultRows(ocr: HandOcr, layout: HandLayout): RowBox[] {
   if (end >= 2 && rows[end - 1].y1 >= layout.height - 2 && rowHeight(rows[end - 1]) < rowHeight(rows[end - 2]) * (1 - RESULT_ROW_TOLERANCE)) end--;
   if (end === 0) return [];
   const h = rowHeight(rows[end - 1]);
+  const name = nameHeight(layout);
   let start = end;
   while (start > 0) {
     const row = rows[start - 1];
@@ -119,7 +126,7 @@ function resultRows(ocr: HandOcr, layout: HandLayout): RowBox[] {
     // Un importe con signo ("+¥47.00", "-¥1.00") es de resultado: el OCR a veces lee un "Bet"
     // en el ruido del avatar de esas filas, y eso no las convierte en acciones.
     const ws = words.filter((w) => inRow(w, row));
-    if (ws.some((w) => RIVER_ACTION.test(w.text)) && !ws.some((w) => SIGNED_RESULT.test(w.text))) break;
+    if (ws.some((w) => RIVER_ACTION.test(w.text) && cy(w) - row.y0 > name) && !ws.some((w) => SIGNED_RESULT.test(w.text))) break;
     start--;
   }
   return rows.slice(start, end);
@@ -148,10 +155,10 @@ function heroFoldsInRow(ws: OcrWord[], heroName: string): boolean {
 
 // Cuántos "Fold" / "No ir" hay en una fila. Normalmente uno, pero en el móvil el detector junta
 // a veces a varios jugadores en una sola fila. Las dos pasadas leen la misma fila: vale la que más vea.
-function foldsInRow(passes: OcrWord[][], row: RowBox): number {
+function foldsInRow(passes: OcrWord[][], row: RowBox, name: number): number {
   return Math.max(
     ...passes.map((ws) => {
-      const inThis = ws.filter((w) => inRow(w, row));
+      const inThis = ws.filter((w) => inRow(w, row) && cy(w) - row.y0 > name);
       const single = inThis.filter((w) => FOLD.test(w.text)).length;
       const pairs = Math.min(inThis.filter((w) => /^no$/i.test(w.text)).length, inThis.filter((w) => /^ir$/i.test(w.text)).length);
       return single + pairs;
@@ -173,6 +180,8 @@ function actionRows(layout: HandLayout, col: LayoutColumn, results: RowBox[]): R
 // Cada jugador se retira como mucho una vez, así que los que quedan son las filas de resultado
 // (una por jugador) menos los "Fold" que se vean.
 function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): boolean | null {
+  // Si no se llegó al river, alguien se llevó el bote sin enseñar: los all-ins reparten todas las calles.
+  if (results.length > 0 && layout.resultColumn !== 'river') return false;
   const left = playersLeft(ocr, layout, heroName, results);
   return left === 'hero-folded' ? false : left === null ? null : left >= 2;
 }
@@ -180,12 +189,13 @@ function deriveShowdown(ocr: HandOcr, layout: HandLayout, heroName: string, resu
 /** Jugadores que quedan sin retirarse al acabar la mano, el héroe incluido. */
 function playersLeft(ocr: HandOcr, layout: HandLayout, heroName: string, results: RowBox[]): number | 'hero-folded' | null {
   let folds = 0;
+  const name = nameHeight(layout);
   for (const col of LAYOUT_COLUMNS) {
     const passes = columnPasses(ocr, layout, col);
     const words = passes.flat();
     for (const row of actionRows(layout, col, results)) {
       if (heroFoldsInRow(words.filter((w) => inRow(w, row)), heroName)) return 'hero-folded';
-      folds += foldsInRow(passes, row);
+      folds += foldsInRow(passes, row, name);
     }
   }
   if (results.length === 0) return null;

@@ -128,7 +128,8 @@ async function push(db: PtDb, remote: Remote, uid: string, onProgress?: OnProgre
 }
 
 export async function pull(db: PtDb, remote: Remote, uid: string, onProgress?: OnProgress): Promise<number> {
-  const cursorKey = `cursor:${uid}`;
+  // `cursor:` (sin el 2) podía saltarse registros: con la clave nueva cada dispositivo vuelve a bajar todo una vez y los recupera.
+  const cursorKey = `cursor2:${uid}`;
   let cursor = (await metaGet(db, cursorKey)) ?? null;
   let applied = 0;
   // Las capturas son lo lento: dentro de cada página el avance se mide por las que ya bajaron.
