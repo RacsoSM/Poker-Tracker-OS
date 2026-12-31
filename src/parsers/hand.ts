@@ -30,6 +30,8 @@ export interface HandDraft {
   showdown: boolean | null;
   /** Unidad de los importes de la captura (el botón "BB" de WPT). `heroResultCny` va siempre en yuanes. */
   unit: 'CNY' | 'BB';
+  /** Se leyeron los resultados de todos los jugadores y suman cero: el del héroe es seguro. */
+  resultProven: boolean;
   uncertain: HandField[];
   glyphs: GlyphRef[];
 }
@@ -68,7 +70,7 @@ export function emptyHandDraft(): HandDraft {
   return {
     handId: null, playedAt: null, heroPosition: null,
     heroCards: [{ ...EMPTY_CARD }, { ...EMPTY_CARD }], board: [], heroResultCny: null,
-    kind: 'study', allin: null, showdown: null, unit: 'CNY',
+    kind: 'study', allin: null, showdown: null, unit: 'CNY', resultProven: false,
     uncertain: ['heroPosition', 'heroCards', 'heroResultCny'], glyphs: [],
   };
 }
@@ -468,6 +470,10 @@ export function parseHand(raw: HandOcr, layout: HandLayout, heroName: string, st
   const balanced = riverBalances(riverMoney);
   if (heroResultCny === null || (heroMoney && heroMoney.conf < MIN_MONEY_CONF && !balanced)) uncertain.add('heroResultCny');
 
+  const resultProven =
+    heroResultCny !== null && riverMoney.length >= 2 && riverMoney.every((m) => m.value !== null) &&
+    Math.abs(riverMoney.reduce((a, m) => a + m.value!, 0)) < 0.02 && riverMoney.some((m) => m.value !== 0);
+
   const heroPosition = derivePosition(ocr, layout, heroName, results.length);
   if (!heroPosition) uncertain.add('heroPosition');
 
@@ -530,5 +536,5 @@ export function parseHand(raw: HandOcr, layout: HandLayout, heroName: string, st
 
   const showdown = allin ? true : deriveShowdown(ocr, layout, heroName, results);
 
-  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, unit, uncertain: [...uncertain], glyphs };
+  return { handId: null, playedAt: null, heroPosition, heroCards, board, heroResultCny, kind: allin ? 'allin' : 'study', allin, showdown, unit, resultProven, uncertain: [...uncertain], glyphs };
 }

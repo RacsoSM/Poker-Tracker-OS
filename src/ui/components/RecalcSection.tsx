@@ -10,8 +10,8 @@ import { getBrowserEngine } from '../../ocr/loader';
 import { saveFile } from '../download';
 
 // Lo hecho se guarda en el navegador: si se cierra la app a medias, se sigue donde se quedó.
-const DONE_KEY = 'recalc-ev-showdown-v2-done';
-const CHANGES_KEY = 'recalc-ev-showdown-v2-changes';
+const DONE_KEY = 'recalc-ev-showdown-v3-done';
+const CHANGES_KEY = 'recalc-ev-showdown-v3-changes';
 
 const load = <T,>(key: string, fallback: T): T => {
   try {
@@ -73,7 +73,7 @@ export function RecalcSection({ settings }: { settings: Settings }) {
       <p className="muted">
         Vuelve a leer la captura de cada mano, empezando por las más recientes, y corrige lo que la app leía
         mal: el EV de los all-ins, los all-ins que no contaban porque la captura no enseña los porcentajes, los
-        resultados guardados en BB en vez de en yuanes y si hubo showdown. Quita la etiqueta "revisar" cuando ya
+        resultados que no coinciden con la captura y si hubo showdown. Quita la etiqueta "revisar" cuando ya
         no queda ninguna duda. No toca tus cartas, notas ni las demás etiquetas. Antes descarga una copia de
         seguridad. Tarda unos segundos por mano y puedes detenerlo y seguir después.
       </p>

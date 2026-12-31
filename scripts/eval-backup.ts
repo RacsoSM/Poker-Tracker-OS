@@ -66,7 +66,7 @@ for (let i = shard; i < hands.length; i += shards) {
         position: d.heroPosition,
         cards: cards(d.heroCards),
         board: cards(d.board),
-        result: d.heroResultCny,
+        result: d.heroResultCny, proven: d.resultProven,
         handKind: d.kind,
         allin: d.allin,
         showdown: d.showdown,

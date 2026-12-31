@@ -36,6 +36,7 @@ describe('parseMoneyText', () => {
   it('no toma por importe un nombre con una Y seguida de cifras', () => {
     expect(parseMoneyText('abAY5b851 -¥2.00')).toBe(-2);
     expect(parseMoneyText('may0123 Call')).toBeNull();
+    expect(parseMoneyText('RacsoSM UTG+1 2Y8 1s +¥258.95')).toBe(258.95); // mano #913
     expect(parseMoneyText('CNY 12')).toBe(12);
     expect(parseMoneyText('+Y 47.00')).toBe(47);
   });
