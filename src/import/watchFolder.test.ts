@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { PtDb } from '../db/db';
-import { deleteHand } from '../db/repo';
+import { addChunk, deleteHand } from '../db/repo';
 import type { HandValues } from '../domain/types';
 import type { Analysis, IncomingFile } from './pipeline';
 import { syntheticHandId } from './syntheticId';
-import { importFolder, type FolderFile, type Ledger } from './watchFolder';
+import { importFolder, isStatsFile, type FolderFile, type Ledger } from './watchFolder';
 
 const newDb = () => new PtDb(`t-${crypto.randomUUID()}`);
 const file = (n: number, at: number, name = `ID_${n}.png`): FolderFile => ({
@@ -66,5 +66,23 @@ describe('carpeta de manos', () => {
     const ledger: Ledger = {};
     await expect(importFolder(newDb(), [file(1, 1)], ledger, { ...deps(), prepare: async () => { throw new Error('sin lector'); } })).rejects.toThrow('sin lector');
     expect(ledger).toEqual({});
+  });
+
+  it('las capturas de My stats esperan a que se confirmen y no se leen como manos', async () => {
+    const db = newDb();
+    const ledger: Ledger = {};
+    const d = deps();
+    const stats = { ...file(9, 5000, 'stats-1.png'), key: 'stats-1.png|5000' };
+    await importFolder(db, [stats], ledger, d);
+    expect(ledger).toEqual({ 'stats-1.png|5000': 'pending' });
+    expect(d.analyze).not.toHaveBeenCalled();
+    await addChunk(db, { startedAt: 5000, resultCny: 1, hands: 1, durationSec: 60, stakes: { sb: 1, bb: 2, straddle: 4, gameType: 'fast' } }, { bytes: new Uint8Array([137, 80, 9]), mime: 'image/png', width: 1, height: 1 });
+    await importFolder(db, [stats], ledger, d);
+    expect(ledger).toEqual({ 'stats-1.png|5000': 'done' });
+  });
+
+  it('reconoce los nombres de My stats que pone Windows', () => {
+    expect(['stats.png', 'Stats (1).png', 'stats-12.jpg'].every(isStatsFile)).toBe(true);
+    expect(['statistics.png', 'stats.pdf', 'ID_1.png'].some(isStatsFile)).toBe(false);
   });
 });

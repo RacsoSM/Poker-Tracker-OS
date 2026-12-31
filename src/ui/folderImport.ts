@@ -3,7 +3,7 @@ import type { PtDb } from '../db/db';
 import { getSettings, loadTemplates } from '../db/repo';
 import { decodeImageFile } from '../import/decodeImage';
 import { analyzeFile, type IncomingFile } from '../import/pipeline';
-import { importFolder, isHandFile, readFolderFile, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
+import { fileKey, importFolder, isHandFile, isStatsFile, readFolderFile, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
 import { getBrowserEngine } from '../ocr/loader';
 import { firstSync } from '../sync/runner';
 import { autoHandValues, REVIEW_TAG } from './components/handValidation';
@@ -23,11 +23,14 @@ export interface FolderState {
   needsPermission: boolean;
   progress: { done: number; total: number } | null;
   last: FolderResult | null;
+  /** Manos a las que les falta un dato. */
   pending: number;
+  /** Capturas de «My stats» sin confirmar. */
+  sessions: number;
   error: string | null;
 }
 
-const INITIAL: FolderState = { folder: null, needsPermission: false, progress: null, last: null, pending: 0, error: null };
+const INITIAL: FolderState = { folder: null, needsPermission: false, progress: null, last: null, pending: 0, sessions: 0, error: null };
 let state = INITIAL;
 const listeners = new Set<() => void>();
 function set(patch: Partial<FolderState>) {
@@ -66,12 +69,19 @@ let synced = false;
 async function listFiles(d: WatchedDir): Promise<FolderFile[]> {
   const out: FolderFile[] = [];
   for await (const e of d.values()) {
-    if (e.kind === 'file' && isHandFile(e.name)) out.push({ name: e.name, getFile: () => e.getFile!() });
+    if (e.kind !== 'file') continue;
+    if (isHandFile(e.name)) out.push({ name: e.name, getFile: () => e.getFile!() });
+    // Las de «My stats» repiten nombre de una sesión a otra: se distinguen también por la fecha.
+    else if (isStatsFile(e.name)) out.push({ name: e.name, key: `${e.name}|${(await e.getFile!()).lastModified}`, getFile: () => e.getFile!() });
   }
   return out;
 }
 
-const pendingNames = (files: FolderFile[], ledger: Ledger) => files.filter((f) => ledger[f.name] === 'pending');
+export type PendingKind = 'hands' | 'sessions';
+const isKind = (name: string, kind: PendingKind) => isStatsFile(name) === (kind === 'sessions');
+const pendingFiles = (files: FolderFile[], ledger: Ledger, kind: PendingKind) => files.filter((f) => ledger[fileKey(f)] === 'pending' && isKind(f.name, kind));
+const countPending = (files: FolderFile[], ledger: Ledger) =>
+  ({ pending: pendingFiles(files, ledger, 'hands').length, sessions: pendingFiles(files, ledger, 'sessions').length });
 
 async function scan(db: PtDb, d: WatchedDir): Promise<void> {
   if ((await d.queryPermission({ mode: 'read' })) !== 'granted') {
@@ -98,12 +108,12 @@ async function scan(db: PtDb, d: WatchedDir): Promise<void> {
       },
       toValues: autoHandValues,
       isReview: (v) => v.tags.includes(REVIEW_TAG),
-      onLedger: saveLedger,
+      onLedger: (l) => { saveLedger(l); set(countPending(files, l)); },
       onProgress: (done, total) => set({ progress: { done, total } }),
     });
     if (result.saved) set({ last: result });
   } finally {
-    set({ progress: null, pending: pendingNames(files, ledger).length });
+    set({ progress: null, ...countPending(files, ledger) });
   }
 }
 
@@ -174,17 +184,17 @@ export async function disconnectFolder(): Promise<void> {
   set(INITIAL);
 }
 
-/** Las que hay que completar a mano, para el formulario de Subir. */
-export async function readPending(): Promise<IncomingFile[]> {
+/** Las que hay que completar o confirmar, para el formulario de Subir. */
+export async function readPending(kind: PendingKind): Promise<IncomingFile[]> {
   if (!dir) return [];
-  return Promise.all(pendingNames(await listFiles(dir), loadLedger()).map(readFolderFile));
+  return Promise.all(pendingFiles(await listFiles(dir), loadLedger(), kind).map(readFolderFile));
 }
 
-export function dismissPending(): void {
+export function dismissPending(kind: PendingKind): void {
   const ledger = loadLedger();
-  for (const [name, s] of Object.entries(ledger)) if (s === 'pending') ledger[name] = 'done';
+  for (const [name, s] of Object.entries(ledger)) if (s === 'pending' && isKind(name.split('|')[0]!, kind)) ledger[name] = 'done';
   saveLedger(ledger);
-  set({ pending: 0 });
+  set(kind === 'hands' ? { pending: 0 } : { sessions: 0 });
 }
 
 export const clearLast = () => set({ last: null });

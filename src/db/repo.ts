@@ -1,5 +1,4 @@
 import { mergeNotes, playerKey, type NoteInput } from '../domain/playerNotes';
-import { playingDay } from '../domain/stats';
 import { DEFAULT_SETTINGS, type Hand, type HandValues, type PlayerNote, type SessionChunk, type Settings, type StoredImage } from '../domain/types';
 import { GLYPH_VERSION, glyphFromString, type RankTemplate } from '../vision/glyph';
 import { loadSeedTemplates } from '../vision/seeds';
@@ -45,6 +44,13 @@ export async function addChunk(db: PtDb, chunk: ChunkInput, image?: ImageInput):
   return saved;
 }
 
+/** ¿Hay ya una sesión guardada con esta misma imagen? */
+export async function isSavedChunkImage(db: PtDb, bytes: Uint8Array): Promise<boolean> {
+  const ids = (await db.chunks.toArray()).flatMap((c) => c.imageId ?? []);
+  const images = await db.images.bulkGet(ids);
+  return images.some((i) => i && i.bytes.length === bytes.length && i.bytes.every((b, n) => b === bytes[n]));
+}
+
 export async function updateChunk(db: PtDb, id: string, patch: Partial<ChunkInput>): Promise<void> {
   await db.chunks.update(id, patch);
 }
@@ -60,13 +66,12 @@ export async function deleteChunk(db: PtDb, id: string): Promise<void> {
 
 export async function findSimilarChunk(
   db: PtDb,
-  c: Pick<SessionChunk, 'startedAt' | 'resultCny' | 'hands' | 'durationSec'>,
-  cutoffHour: number,
+  c: Pick<SessionChunk, 'resultCny' | 'hands' | 'durationSec'>,
 ): Promise<SessionChunk | undefined> {
-  const day = playingDay(c.startedAt, cutoffHour);
+  // Sin mirar el día: la fecha sale del archivo, y la misma sesión capturada dos veces puede caer en otro.
   const all = await db.chunks.toArray();
   return all.find(
-    (x) => playingDay(x.startedAt, cutoffHour) === day && x.resultCny === c.resultCny && x.hands === c.hands && x.durationSec === c.durationSec,
+    (x) => x.resultCny === c.resultCny && x.hands === c.hands && x.durationSec === c.durationSec,
   );
 }
 
