@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useDb } from '../db/context';
 import { attachSync } from '../sync/runner';
+import { FolderBanner } from './components/FolderImport';
+import { attachFolderImport } from './folderImport';
 import { BottomNav } from './BottomNav';
 import { Fab } from './Fab';
 import { ChartsPage } from './pages/ChartsPage';
@@ -22,11 +24,13 @@ export function App() {
     void requestPersistence();
   }, []);
   useEffect(() => attachSync(db), [db]);
+  useEffect(() => attachFolderImport(db), [db]);
   return (
     <MoneyProvider>
       <HashRouter>
         <div className="app">
           <main className="app-main">
+            <FolderBanner />
             <Routes>
               <Route path="/" element={<Navigate to="/graficas" replace />} />
               <Route path="/dias" element={<DaysPage />} />

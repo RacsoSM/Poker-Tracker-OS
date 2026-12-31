@@ -10,7 +10,8 @@ import type { SummaryDraft } from '../parsers/summary';
 import type { RankTemplate } from '../vision/glyph';
 import { syntheticHandId } from './syntheticId';
 
-export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: number; name: string }
+/** `playedAt`: cuándo se jugó, si se sabe (las manos de la carpeta vigilada: se descargan al momento de jugarlas). */
+export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: number; name: string; playedAt?: number }
 
 export type Analysis =
   | { kind: 'summary'; draft: SummaryDraft; image: RGBA }
@@ -35,10 +36,10 @@ export interface AnalyzeDeps {
 // El identificador es una huella de los bytes del archivo, no un número cualquiera: volver a
 // subir la misma captura da el mismo y salta el aviso de mano repetida.
 //
-// La fecha es la del momento de subir la foto. Ninguno de los dos queda marcado para revisar:
+// La fecha es la del momento de subir la foto, salvo que el archivo traiga la suya. Ninguno de los dos queda marcado para revisar:
 // no son lecturas dudosas, son valores puestos a propósito.
 export function importedHandDraft(draft: HandDraft, file: IncomingFile, now: number): HandDraft {
-  return { ...draft, handId: syntheticHandId(file.bytes), playedAt: now };
+  return { ...draft, handId: syntheticHandId(file.bytes), playedAt: file.playedAt ?? now };
 }
 
 export async function analyzeFile(file: IncomingFile, deps: AnalyzeDeps): Promise<Analysis> {

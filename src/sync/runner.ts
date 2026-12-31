@@ -58,6 +58,14 @@ export function syncNow(): Promise<void> {
   return running;
 }
 
+/** Espera a la primera sincronización tras abrir la app. Devuelve false si la hay que hacer y falló. */
+export async function firstSync(): Promise<boolean> {
+  if (!auth) return true;
+  await auth.authStateReady();
+  await syncNow();
+  return state.status !== 'error';
+}
+
 function syncSoon(ms: number) {
   clearTimeout(timer);
   timer = setTimeout(() => void syncNow(), ms);
