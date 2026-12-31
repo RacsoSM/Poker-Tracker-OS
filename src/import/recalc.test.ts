@@ -44,8 +44,15 @@ describe('reanalyzedHand', () => {
     expect(r.hand.heroResultCny).toBe(31);
     expect(r.change).toMatchObject({ num: 887, result: { before: 15.5, after: 31 } });
     expect(reanalyzedHand({ ...h, heroResultCny: 31 }, d, 2)).toBeNull();
-    // En una captura en yuanes, un resultado distinto es una corrección a mano: se respeta.
+    // Si los resultados no suman cero (seguro, fila sin leer), se respeta el guardado.
     expect(reanalyzedHand(h, draft({ heroResultCny: 31, showdown: true }), 2)).toBeNull();
+  });
+
+  it('corrige un resultado mal leído si los de todos los jugadores suman cero (mano #913)', () => {
+    const h: Hand = { ...saved, kind: 'study', allin: undefined, heroResultCny: 8, tags: ['revisar'] };
+    const r = reanalyzedHand(h, draft({ heroResultCny: 258.95, resultProven: true, showdown: true }), 2)!;
+    expect(r.hand).toMatchObject({ heroResultCny: 258.95, tags: [] });
+    expect(r.change.result).toEqual({ before: 8, after: 258.95 });
   });
 
   it('cuenta un all-in que se había guardado sin equity (mano #839)', () => {

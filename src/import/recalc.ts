@@ -13,7 +13,7 @@ export interface RecalcChange {
   showdown?: { before: boolean; after: boolean };
   /** EV del all-in en CNY, antes y después; `before` es null si la mano no estaba guardada como all-in. */
   ev?: { before: number | null; after: number };
-  /** Resultado en CNY, si se había guardado en BB. */
+  /** Resultado en CNY, si el guardado estaba mal. */
   result?: { before: number; after: number };
   /** Se le quitó la etiqueta "revisar". */
   reviewed?: boolean;
@@ -26,7 +26,8 @@ const sameMoney = (a: number, b: number) => Math.abs(a - b) < 0.01;
 /**
  * La mano guardada con lo que ahora se lee mejor, o null si no cambia nada. Quien la guardó puede
  * haber corregido datos a mano, así que solo se toca lo que se sabe que salía mal:
- * - el resultado, si la captura está en BB y se guardó el número en BB como si fueran yuanes;
+ * - el resultado, si los de todos los jugadores de la captura suman cero (el leído es seguro) o si
+ *   se guardó el número de una captura en BB como si fueran yuanes;
  * - el bote, la inversión y la equity de los all-ins, y los all-ins que no se detectaban, siempre
  *   que la lectura nueva cuadre con la captura (una en duda sería peor que lo guardado);
  * - el showdown (salía de ver 5 cartas en el board);
@@ -36,7 +37,8 @@ export function reanalyzedHand(h: Hand, d: HandDraft, bb: number): { hand: Hand;
   let hand = h;
   const change: RecalcChange = { id: h.id, num: h.num, playedAt: h.playedAt, heroResultCny: h.heroResultCny };
   const read = d.uncertain.includes('heroResultCny') ? null : d.heroResultCny;
-  if (d.unit === 'BB' && read !== null && read !== 0 && sameMoney(h.heroResultCny * bb, read)) {
+  const savedInBb = d.unit === 'BB' && read !== null && sameMoney(h.heroResultCny * bb, read);
+  if (read !== null && !sameMoney(h.heroResultCny, read) && (d.resultProven || savedInBb)) {
     hand = { ...hand, heroResultCny: read };
     change.heroResultCny = read;
     change.result = { before: h.heroResultCny, after: read };
