@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDb } from '../../db/context';
 import { needsBackupReminder } from '../../domain/backupReminder';
+import { ratingsByDay } from '../../domain/dayRating';
 import { aggregate, groupByDay, inRange, periodRange, playingDay, type Period } from '../../domain/stats';
 import { DaysTable } from '../components/DaysTable';
 import { PeriodFilter } from '../components/PeriodFilter';
@@ -28,9 +29,10 @@ export function DaysPage() {
   const [period, setPeriod] = useState<Period>({ kind: 'month' });
   const db = useDb();
   const d = usePeriodData(period);
-  const ratings = useLiveQuery(async () => new Map((await db.dayRatings.toArray()).map((r) => [r.id, r.rating])), [db]);
+  const saved = useLiveQuery(() => db.dayRatings.toArray(), [db]);
   if (!d) return <p className="muted page">Cargando…</p>;
   const days = groupByDay(d.chunks, d.hands, d.settings.dayCutoffHour);
+  const ratings = saved && ratingsByDay(saved, d.hands, d.settings);
   const showBanner = needsBackupReminder(d.settings, d.allChunks.length + d.allHands.length, Date.now());
   return (
     <section className="page">
@@ -44,7 +46,7 @@ export function DaysPage() {
       {days.length === 0 ? (
         <p className="muted">No hay datos en este periodo. Pulsa + para subir tus capturas.</p>
       ) : (
-        <DaysTable days={days} total={aggregate(d.chunks, d.hands)} ratings={ratings} />
+        <DaysTable days={days} total={aggregate(d.chunks, d.hands)} ratings={ratings} bb={d.settings.stakes.bb} />
       )}
     </section>
   );

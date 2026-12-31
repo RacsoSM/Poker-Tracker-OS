@@ -37,7 +37,7 @@ const playerNoteZ = z.object({
   color: z.enum(['azul', 'verde', 'amarillo', 'rojo']).optional(), ownColor: z.enum(['azul', 'verde', 'amarillo', 'rojo', 'gris']).optional(),
   source: z.enum(['ia', 'manual']), createdAt: z.number(),
 });
-const dayRatingZ = z.object({ id: z.string(), rating: z.number().min(1).max(10) });
+const dayRatingZ = z.object({ id: z.string(), rating: z.number().min(1).max(10), manual: z.boolean().optional() });
 const backupZ = z.object({
   schemaVersion: z.literal(BACKUP_SCHEMA_VERSION), exportedAt: z.number(), settings: settingsZ,
   chunks: z.array(chunkZ), hands: z.array(handZ), images: z.array(imageMetaZ), rankTemplates: z.array(templateZ),

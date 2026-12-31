@@ -82,7 +82,7 @@ describe('sync', () => {
     await setDayRating(pc, '2026-12-24', 8);
     await syncOnce(pc, remote, 'u1');
     await syncOnce(phone, remote, 'u1');
-    expect(await phone.dayRatings.toArray()).toEqual([{ id: '2026-12-24', rating: 8 }]);
+    expect(await phone.dayRatings.toArray()).toEqual([{ id: '2026-12-24', rating: 8, manual: true }]);
     await setDayRating(phone, '2026-12-24', null);
     await syncOnce(phone, remote, 'u1');
     await syncOnce(pc, remote, 'u1');

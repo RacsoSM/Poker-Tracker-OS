@@ -203,7 +203,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     '',
     ...analysisFormat(s),
     '',
-    `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb, su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—"), con la nota media; luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
+    `Al final, haz una tabla con el número de cada mano analizada, su resultado en bb, su puntuación y una columna "Motivo del descuento" (en las manos con 10, pon "—"); no calcules la nota media, que mi app la saca dando más peso a los botes grandes. Luego dime qué patrones o errores repetidos ves en ${batch.total > 1 ? 'estas manos' : 'el día'} y en qué debería enfocarme.`,
   );
   // Los nombres de los rivales solo se ven en las capturas.
   if (batch.hands.length) {

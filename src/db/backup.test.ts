@@ -68,7 +68,7 @@ describe('backup', () => {
     const dst = newDb();
     await setDayRating(dst, '2026-12-24', 6);
     await importBackup(dst, zip, 'merge');
-    expect(await dst.dayRatings.toArray()).toEqual([{ id: '2026-12-23', rating: 7.5 }, { id: '2026-12-24', rating: 6 }]);
+    expect(await dst.dayRatings.toArray()).toEqual([{ id: '2026-12-23', rating: 7.5, manual: true }, { id: '2026-12-24', rating: 6, manual: true }]);
     await importBackup(dst, zip, 'replace');
     expect((await dst.dayRatings.get('2026-12-24'))?.rating).toBe(9);
   });

@@ -71,6 +71,28 @@ describe('DaysTable', () => {
     expect([1, 2, 3, 4].map((r) => within(rows[r]).getAllByRole('cell')[col].textContent)).toEqual(['8', '7.5', '—', '7.8']);
   });
 
+  it('dice cuántas manos de 7 o menos hubo y las bb perdidas en ellas, sin descontar lo ganado', () => {
+    const base: Omit<Hand, 'id' | 'handId' | 'heroResultCny' | 'score'> = {
+      playedAt: 0, heroPosition: 'BTN', heroCards: [{ rank: 'J', suit: 's' }, { rank: 'J', suit: 'd' }], board: [], kind: 'study', tags: [], createdAt: 0,
+    };
+    const hands: Hand[] = [
+      { ...base, id: 'a', handId: '1', heroResultCny: -250, score: 7 },
+      { ...base, id: 'b', handId: '2', heroResultCny: 40, score: 5 },
+      { ...base, id: 'c', handId: '3', heroResultCny: -90, score: 8 },
+      { ...base, id: 'd', handId: '4', heroResultCny: -60 },
+    ];
+    const cell = (hs: Hand[]) => {
+      const { unmount } = render(<MemoryRouter><DaysTable days={[{ day: '2026-09-26', ...aggregate([chunk], hs) }]} total={aggregate([chunk], hs)} /></MemoryRouter>);
+      const head = screen.getAllByRole('columnheader').map((th) => th.textContent);
+      const text = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[head.indexOf('Manos de 7 o menos')].textContent;
+      unmount();
+      return text;
+    };
+    expect(cell(hands)).toBe('2 (-125 bb)');
+    expect(cell(hands.slice(2))).toBe('0');
+    expect(cell(hands.slice(3))).toBe('—');
+  });
+
   it('suma por día las manos marcadas como mal jugadas', () => {
     const base: Omit<Hand, 'id' | 'handId' | 'heroResultCny' | 'tags'> = {
       playedAt: 0, heroPosition: 'BTN', heroCards: [{ rank: 'J', suit: 's' }, { rank: 'J', suit: 'd' }], board: [], kind: 'study', createdAt: 0,
