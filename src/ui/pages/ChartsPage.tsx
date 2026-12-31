@@ -5,6 +5,7 @@ import { aggregate, allinSeries, cumulativeResult, groupByDay, type Period } fro
 import { PeriodFilter } from '../components/PeriodFilter';
 import { StartingHandsSection } from '../components/StartingHandsSection';
 import { StatCards } from '../components/StatCards';
+import { signClass } from '../format';
 import { useMoney } from '../money';
 import { usePeriodData } from './DaysPage';
 
@@ -14,10 +15,11 @@ const tooltipStyle = { background: 'var(--surface)', border: '1px solid var(--bo
 export function ChartsPage() {
   const [period, setPeriod] = useState<Period>({ kind: 'month' });
   const d = usePeriodData(period);
-  const { conv, view } = useMoney();
+  const { conv, fmt, view } = useMoney();
   // Las series ya vienen convertidas: el tooltip solo les pone el símbolo.
   const money = (v: unknown) => fmtMoney(Number(v), { ...view, cnyPerUsd: 1 });
   if (!d) return <p className="muted page">Cargando…</p>;
+  const stats = aggregate(d.chunks, d.hands);
   const days = groupByDay(d.chunks, d.hands, d.settings.dayCutoffHour);
   const cum = cumulativeResult(days).map((p) => ({ ...p, cum: conv(p.cum), sd: conv(p.sd), nsd: conv(p.nsd), ev: conv(p.ev), label: fmtDay(p.day).slice(0, 5) }));
   const ev = allinSeries(d.hands).map((p) => ({ ...p, real: conv(p.real), ev: conv(p.ev) }));
@@ -29,7 +31,7 @@ export function ChartsPage() {
     <section className="page">
       <h1>Gráficas</h1>
       <PeriodFilter value={period} onChange={setPeriod} />
-      <StatCards stats={aggregate(d.chunks, d.hands)} />
+      <StatCards stats={stats} />
 
       <h2>Resultado acumulado</h2>
       {cum.length === 0 ? (
@@ -59,6 +61,15 @@ export function ChartsPage() {
       )}
 
       <h2>All-ins: real vs EV</h2>
+      {stats.allins > 0 && (
+        <p className="small tag-help">
+          Tu suerte: {stats.luckCny === 0 ? 'ganaste justo lo que te tocaba' : (
+            <>
+              <strong className={signClass(stats.luckCny)}>{fmt(stats.luckCny)}</strong>, lo que ganaste de {stats.luckCny > 0 ? 'más' : 'menos'} frente a lo que te tocaba por tus cartas
+            </>
+          )} en {stats.allins === 1 ? '1 all-in' : `${stats.allins} all-ins`}.
+        </p>
+      )}
       {ev.length <= 1 ? (
         <p className="muted">Todavía no hay all-ins registrados en este periodo.</p>
       ) : (
