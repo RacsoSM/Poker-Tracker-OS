@@ -52,11 +52,11 @@ describe('repo', () => {
     expect(await db.chunks.count()).toBe(0);
   });
 
-  it('detecta un tramo igual el mismo día de juego', async () => {
+  it('detecta una sesión igual, aunque tenga otra fecha', async () => {
     const db = newDb();
     await addChunk(db, CHUNK, IMG);
-    expect(await findSimilarChunk(db, { ...CHUNK, startedAt: CHUNK.startedAt + 3_600_000 }, 6)).toBeDefined();
-    expect(await findSimilarChunk(db, { ...CHUNK, hands: 19 }, 6)).toBeUndefined();
+    expect(await findSimilarChunk(db, { resultCny: CHUNK.resultCny, hands: CHUNK.hands, durationSec: CHUNK.durationSec })).toBeDefined();
+    expect(await findSimilarChunk(db, { ...CHUNK, hands: 19 })).toBeUndefined();
   });
 
   it('bloquea manos duplicadas por handId', async () => {

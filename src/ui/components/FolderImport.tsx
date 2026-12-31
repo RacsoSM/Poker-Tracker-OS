@@ -20,6 +20,15 @@ export function FolderBanner() {
         </div>
       )}
       {s.progress && <p className="notice" role="status">Leyendo manos nuevas: {s.progress.done + 1} de {s.progress.total}. No cierres la app.</p>}
+      {s.sessions > 0 && pathname !== '/subir' && (
+        <div className="notice">
+          <p>{s.sessions === 1 ? 'Hay 1 sesión de My stats' : `Hay ${s.sessions} sesiones de My stats`} por confirmar.</p>
+          <div className="btn-row">
+            <button type="button" className="btn primary" onClick={() => navigate('/subir?pendientes=sesiones')}>Revisar y guardar</button>
+            <button type="button" className="btn" onClick={() => dismissPending('sessions')}>Descartar</button>
+          </div>
+        </div>
+      )}
       {!s.progress && s.last && (
         <div className="notice" role="status">
           <p>
@@ -36,8 +45,8 @@ export function FolderBanner() {
         <div className="warning">
           <p>Al lector le faltó algún dato en {manos(s.pending)} de la carpeta.</p>
           <div className="btn-row">
-            <button type="button" className="btn" onClick={() => navigate('/subir?pendientes=1')}>Completar</button>
-            <button type="button" className="btn" onClick={dismissPending}>Descartar</button>
+            <button type="button" className="btn" onClick={() => navigate('/subir?pendientes=manos')}>Completar</button>
+            <button type="button" className="btn" onClick={() => dismissPending('hands')}>Descartar</button>
           </div>
         </div>
       )}
@@ -57,7 +66,7 @@ export function FolderSection() {
         <p className="muted">Solo funciona en el ordenador, con Chrome o Edge.</p>
       ) : s.folder ? (
         <>
-          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella.</p>
+          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella, y te pide confirmar las capturas de My stats guardadas como «stats».</p>
           <div className="btn-row">
             <button type="button" className="btn primary" disabled={s.progress !== null} onClick={() => void (s.needsPermission ? allowFolder() : scanFolder())}>Buscar manos ahora</button>
             <button type="button" className="btn" disabled={s.progress !== null} onClick={connect}>Cambiar carpeta</button>

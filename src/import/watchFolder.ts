@@ -1,5 +1,5 @@
 import type { PtDb } from '../db/db';
-import { addHand, DuplicateHandError, findHandByHandId } from '../db/repo';
+import { addHand, DuplicateHandError, findHandByHandId, isSavedChunkImage } from '../db/repo';
 import type { HandValues } from '../domain/types';
 import type { HandDraft } from '../parsers/hand';
 import type { Analysis, IncomingFile } from './pipeline';
@@ -8,14 +8,19 @@ import { syntheticHandId } from './syntheticId';
 // Lee las manos nuevas de la carpeta donde se juntan las capturas que descarga WPT (ID_<número>.png).
 // Aquí está la lógica, sin navegador: el permiso de la carpeta y la interfaz van en `ui/folderImport.ts`.
 
-export interface FolderFile { name: string; getFile(): Promise<File> }
+/** `key`: con qué nombre se apunta en la lista de vistos; el del archivo si no se dice otro. */
+export interface FolderFile { name: string; key?: string; getFile(): Promise<File> }
 
-/** Qué se sabe de cada archivo: `done`, ya no se mira más (aunque luego se borre la mano); `pending`, hay que completarlo a mano. */
+/** Qué se sabe de cada archivo: `done`, ya no se mira más (aunque luego se borre la mano); `pending`, hay que completarlo o confirmarlo a mano. */
 export type Ledger = Record<string, 'done' | 'pending'>;
 
 export interface FolderResult { saved: number; review: number }
 
 export const isHandFile = (name: string) => /^ID_\d+.*\.(png|jpe?g|webp)$/i.test(name);
+/** Captura de «My stats», guardada con el nombre `stats` (stats.png, stats (1).png, stats-2.png…). */
+export const isStatsFile = (name: string) => /^stats[\s\-_()\d]*\.(png|jpe?g|webp)$/i.test(name);
+
+export const fileKey = (f: FolderFile) => f.key ?? f.name;
 
 export async function readFolderFile(f: FolderFile): Promise<IncomingFile> {
   const file = await f.getFile();
@@ -50,10 +55,17 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
   const fresh: FolderFile[] = [];
   const times = new Map<string, number>();
   for (const f of files) {
-    if (!isHandFile(f.name) || ledger[f.name] === 'done') continue;
+    const key = fileKey(f);
+    if (ledger[key] === 'done') continue;
+    if (isStatsFile(f.name)) {
+      // De las sesiones salen las ganancias totales: nunca se guardan sin que se confirmen los datos.
+      mark(key, (await isSavedChunkImage(db, (await readFolderFile(f)).bytes)) ? 'done' : 'pending');
+      continue;
+    }
+    if (!isHandFile(f.name)) continue;
     const file = await readFolderFile(f);
-    if (await findHandByHandId(db, syntheticHandId(file.bytes))) mark(f.name, 'done');
-    else if (ledger[f.name] !== 'pending') {
+    if (await findHandByHandId(db, syntheticHandId(file.bytes))) mark(key, 'done');
+    else if (ledger[key] !== 'pending') {
       fresh.push(f);
       times.set(f.name, file.lastModified);
     }
@@ -65,6 +77,7 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
   for (const [i, f] of fresh.entries()) {
     if (deps.signal?.aborted) break;
     deps.onProgress?.(i, fresh.length);
+    const key = fileKey(f);
     const file = await readFolderFile(f);
     let values: HandValues | null = null;
     let analysis: Analysis | null = null;
@@ -75,7 +88,7 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
       console.error(`No se pudo leer ${f.name}`, e);
     }
     if (!values || !analysis) {
-      mark(f.name, 'pending');
+      mark(key, 'pending');
       continue;
     }
     try {
@@ -85,7 +98,7 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
     } catch (e) {
       if (!(e instanceof DuplicateHandError)) throw e;
     }
-    mark(f.name, 'done');
+    mark(key, 'done');
   }
   return result;
 }

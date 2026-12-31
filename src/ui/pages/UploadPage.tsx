@@ -52,9 +52,9 @@ export function UploadPage() {
   const heroName = settings?.heroName;
 
   useEffect(() => {
-    const pending = params.get('pendientes') === '1';
+    const pending = params.get('pendientes');
     if (params.get('shared') !== '1' && !pending) return;
-    void (pending ? readPending() : takeSharedFiles()).then((files) => {
+    void (pending ? readPending(pending === 'sesiones' ? 'sessions' : 'hands') : takeSharedFiles()).then((files) => {
       if (files.length) {
         setQueue(files);
         setIndex(0);
@@ -152,8 +152,8 @@ export function UploadPage() {
 
   /** Devuelve false si el usuario decidió no guardar un tramo que parece repetido. */
   async function saveChunk(v: SummaryValues, image?: ImageInput): Promise<boolean> {
-    const similar = await findSimilarChunk(db, v, settings!.dayCutoffHour);
-    if (similar && !window.confirm('Ya hay un tramo con el mismo resultado, manos y duración ese día. ¿Guardarlo de todas formas?')) return false;
+    const similar = await findSimilarChunk(db, v);
+    if (similar && !window.confirm(`Ya hay una sesión con el mismo resultado, manos y duración, del ${new Date(similar.startedAt).toLocaleDateString('es-MX')}. ¿Guardarla de todas formas?`)) return false;
     await addChunk(db, { ...v, stakes: settings!.stakes }, image);
     return true;
   }
