@@ -13,8 +13,9 @@ import type { RankTemplate } from '../vision/glyph';
 import { cropTable, findTable, measureTable } from '../vision/tableShot';
 import { syntheticHandId } from './syntheticId';
 
-/** `playedAt`: cuándo se jugó, si se sabe (las manos de la carpeta vigilada: se descargan al momento de jugarlas). */
-export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: number; name: string; playedAt?: number }
+/** `folderKey`: con qué nombre está apuntada en la lista de la carpeta vigilada, si viene de ella.
+ *  `playedAt`: cuándo se jugó, si se sabe (las manos de la carpeta vigilada: se descargan al momento de jugarlas). */
+export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: number; name: string; playedAt?: number; folderKey?: string }
 
 export type Analysis =
   | { kind: 'summary'; draft: SummaryDraft; image: RGBA }

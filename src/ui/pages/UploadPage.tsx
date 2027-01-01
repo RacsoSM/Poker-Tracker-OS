@@ -16,7 +16,7 @@ import { emptySummaryDraft } from '../../parsers/summary';
 import { HandForm } from '../components/HandForm';
 import { autoHandValues, handStateFromDraft, REVIEW_TAG } from '../components/handValidation';
 import { SummaryForm, type SummaryValues } from '../components/SummaryForm';
-import { readPending, scanFolder } from '../folderImport';
+import { readPending, scanFolder, settlePending } from '../folderImport';
 import { useObjectUrl, useSettings } from '../hooks';
 
 type State =
@@ -119,7 +119,9 @@ export function UploadPage() {
     };
   }, [current, heroName, db]);
 
-  function next() {
+  /** `settled`: esta captura ya está resuelta (guardada o descartada); si no se pudo leer, se volverá a pedir. */
+  function next(settled = true) {
+    if (settled && current?.folderKey) settlePending(current.folderKey);
     if (index + 1 < queue.length) setIndex(index + 1);
     else {
       setQueue([]);
@@ -297,7 +299,7 @@ export function UploadPage() {
       {state.status === 'error' && (
         <>
           <p className="warning">{state.message}</p>
-          <button type="button" className="btn" onClick={next}>Saltar</button>
+          <button type="button" className="btn" onClick={() => next(false)}>Saltar</button>
         </>
       )}
       {state.status === 'ready' && state.analysis.kind === 'unknown' && (
@@ -306,7 +308,7 @@ export function UploadPage() {
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setState({ status: 'ready', analysis: { kind: 'summary', draft: emptySummaryDraft(), image: state.analysis.image } })}>Es un resumen (My stats)</button>
             <button type="button" className="btn" onClick={() => setState({ status: 'ready', analysis: { kind: 'hand', draft: importedHandDraft(emptyHandDraft(), current, Date.now()), image: state.analysis.image } })}>Es una mano</button>
-            <button type="button" className="btn" onClick={next}>Descartar</button>
+            <button type="button" className="btn" onClick={() => next()}>Descartar</button>
           </div>
         </>
       )}
@@ -321,14 +323,14 @@ export function UploadPage() {
           }}
           uncertain={state.analysis.draft.uncertain}
           onSave={saveSummary}
-          onCancel={next}
+          onCancel={() => next()}
         />
       )}
       {state.status === 'ready' && state.analysis.kind === 'hand' && (
         <p className="warning">Al lector le faltó algún dato de esta mano: complétalo para guardarla.</p>
       )}
       {state.status === 'ready' && state.analysis.kind === 'hand' && (
-        <HandForm key={index} initial={handStateFromDraft(state.analysis.draft)} uncertain={state.analysis.draft.uncertain} onSave={saveHand} onCancel={next} />
+        <HandForm key={index} initial={handStateFromDraft(state.analysis.draft)} uncertain={state.analysis.draft.uncertain} onSave={saveHand} onCancel={() => next()} />
       )}
     </section>
   );
