@@ -5,7 +5,7 @@ import { useDb } from '../../db/context';
 import { deleteHand, DuplicateHandError, setHandTag, updateHand } from '../../db/repo';
 import { formatCard } from '../../domain/cards';
 import { toLocalInput } from '../../domain/format';
-import { allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from '../../domain/stats';
+import { allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, ESTIMATED_TAG, FLIP_TAG, handLuck, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from '../../domain/stats';
 import type { Hand } from '../../domain/types';
 import { signClass } from '../format';
 import { CardChip } from '../components/CardChip';
@@ -128,6 +128,12 @@ function HandDetail({ id, order }: { id: string; order: string[] | undefined }) 
             <div className="notice">
               All-in en {hand.allin.street} con {Math.round(hand.allin.heroEquity * 100)}% · bote {fmt(hand.allin.potContested).replace('+', '')} · pusiste {fmt(hand.allin.heroInvested).replace('+', '')}
               <br />EV {fmt(allinEv(hand.allin))} · Suerte {fmt(handLuck(hand))}
+            </div>
+          )}
+          {hand.tags.includes(ESTIMATED_TAG) && (
+            <div className="notice">
+              Resultado estimado: la captura es de media mano, y supuse que hiciste fold ahí y perdiste lo que ya habías puesto.
+              Si no fue así, toca Editar, corrige el resultado y quita la etiqueta «{ESTIMATED_TAG}».
             </div>
           )}
           <HandNav id={hand.id} ids={order} />

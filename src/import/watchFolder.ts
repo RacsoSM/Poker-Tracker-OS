@@ -1,11 +1,13 @@
 import type { PtDb } from '../db/db';
-import { addHand, DuplicateHandError, findHandByHandId, isSavedChunkImage } from '../db/repo';
+import { addHand, deleteHand, DuplicateHandError, findHandByHandId, isSavedChunkImage } from '../db/repo';
 import type { HandValues } from '../domain/types';
 import type { HandDraft } from '../parsers/hand';
 import type { Analysis, IncomingFile } from './pipeline';
 import { syntheticHandId } from './syntheticId';
+import { findEstimates, findTwin } from './twin';
 
-// Lee las manos nuevas de la carpeta donde se juntan las capturas que descarga WPT (ID_<número>.png).
+// Lee las manos nuevas de la carpeta donde se juntan las capturas que descarga WPT (ID_<número>.png)
+// y las de pantalla completa que hice a media mano con Windows + Impr Pant.
 // Aquí está la lógica, sin navegador: el permiso de la carpeta y la interfaz van en `ui/folderImport.ts`.
 
 /** `key`: con qué nombre se apunta en la lista de vistos; el del archivo si no se dice otro. */
@@ -14,11 +16,15 @@ export interface FolderFile { name: string; key?: string; getFile(): Promise<Fil
 /** Qué se sabe de cada archivo: `done`, ya no se mira más (aunque luego se borre la mano); `pending`, hay que completarlo o confirmarlo a mano. */
 export type Ledger = Record<string, 'done' | 'pending'>;
 
-export interface FolderResult { saved: number; review: number }
+/** `estimated`: cuántas de las guardadas salen de una captura a media mano. */
+export interface FolderResult { saved: number; review: number; estimated: number }
 
 export const isHandFile = (name: string) => /^ID_\d+.*\.(png|jpe?g|webp)$/i.test(name);
 /** Captura de «My stats», guardada con el nombre `stats` (stats.png, stats (1).png, stats-2.png…). */
 export const isStatsFile = (name: string) => /^stats[\s\-_()\d]*\.(png|jpe?g|webp)$/i.test(name);
+
+/** Las de Windows + Impr Pant: «Screenshot (3).png» o «Captura de pantalla (3).png». Las de la herramienta Recortes llevan fecha en el nombre. */
+export const isScreenFile = (name: string) => /^(screenshot|captura de pantalla) \(\d+\)\.png$/i.test(name);
 
 export const fileKey = (f: FolderFile) => f.key ?? f.name;
 
@@ -35,6 +41,7 @@ export async function readFolderFile(f: FolderFile): Promise<IncomingFile> {
 
 export interface ImportDeps {
   analyze: (f: IncomingFile) => Promise<Analysis>;
+  analyzeScreen: (f: IncomingFile) => Promise<Analysis>;
   toValues: (d: HandDraft) => HandValues | null;
   /** Si el lector falta (sin internet la primera vez), lanza y no se marca ningún archivo. */
   prepare?: () => Promise<unknown>;
@@ -62,7 +69,7 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
       mark(key, (await isSavedChunkImage(db, (await readFolderFile(f)).bytes)) ? 'done' : 'pending');
       continue;
     }
-    if (!isHandFile(f.name)) continue;
+    if (!isHandFile(f.name) && !isScreenFile(f.name)) continue;
     const file = await readFolderFile(f);
     if (await findHandByHandId(db, syntheticHandId(file.bytes))) mark(key, 'done');
     else if (ledger[key] !== 'pending') {
@@ -70,31 +77,42 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
       times.set(f.name, file.lastModified);
     }
   }
-  const result: FolderResult = { saved: 0, review: 0 };
+  const result: FolderResult = { saved: 0, review: 0, estimated: 0 };
   if (!fresh.length) return result;
-  fresh.sort((a, b) => times.get(a.name)! - times.get(b.name)!);
+  // Las capturas de pantalla van al final, para saltarse las de manos que WPT sí dejó guardar, y de la
+  // última a la primera: si hay dos de la misma mano, se queda la más avanzada.
+  const time = (f: FolderFile) => (isScreenFile(f.name) ? 1e15 - times.get(f.name)! : times.get(f.name)!);
+  fresh.sort((a, b) => time(a) - time(b));
   await deps.prepare?.();
   for (const [i, f] of fresh.entries()) {
     if (deps.signal?.aborted) break;
     deps.onProgress?.(i, fresh.length);
     const key = fileKey(f);
+    const screen = isScreenFile(f.name);
     const file = await readFolderFile(f);
     let values: HandValues | null = null;
     let analysis: Analysis | null = null;
     try {
-      analysis = await deps.analyze(file);
+      analysis = await (screen ? deps.analyzeScreen : deps.analyze)(file);
       if (analysis.kind === 'hand') values = deps.toValues(analysis.draft);
     } catch (e) {
       console.error(`No se pudo leer ${f.name}`, e);
     }
-    if (!values || !analysis) {
+    // Una captura de pantalla sin mesa es de otra cosa. Y si la mano ya está guardada, no hace falta.
+    if (screen && analysis && (analysis.kind !== 'hand' || (await findTwin(db, analysis.draft)))) {
+      mark(key, 'done');
+      continue;
+    }
+    if (!values || analysis?.kind !== 'hand') {
       mark(key, 'pending');
       continue;
     }
     try {
-      await addHand(db, values, { bytes: file.bytes, mime: file.mime, width: analysis.image.width, height: analysis.image.height });
+      await addHand(db, values, { bytes: analysis.bytes ?? file.bytes, mime: file.mime, width: analysis.image.width, height: analysis.image.height });
+      if (!screen) for (const h of await findEstimates(db, values)) await deleteHand(db, h.id);
       result.saved++;
       if (deps.isReview?.(values)) result.review++;
+      if (analysis.draft.estimated) result.estimated++;
     } catch (e) {
       if (!(e instanceof DuplicateHandError)) throw e;
     }

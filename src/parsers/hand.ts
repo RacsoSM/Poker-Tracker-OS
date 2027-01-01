@@ -33,6 +33,8 @@ export interface HandDraft {
   /** Se leyeron los resultados de todos los jugadores y suman cero: el del héroe es seguro. */
   resultProven: boolean;
   uncertain: HandField[];
+  /** Sale de una captura a media mano: el resultado supone que hice fold (ver `parsers/tableShot.ts`). */
+  estimated?: boolean;
   glyphs: GlyphRef[];
 }
 export interface HandOcr { full: OcrWord[]; columns: Record<LayoutColumn, OcrWord[]>; table?: OcrWord[] }

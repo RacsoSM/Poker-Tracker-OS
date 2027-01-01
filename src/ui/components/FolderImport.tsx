@@ -33,6 +33,7 @@ export function FolderBanner() {
         <div className="notice" role="status">
           <p>
             {s.last.saved === 1 ? 'Entró 1 mano nueva' : `Entraron ${s.last.saved} manos nuevas`} de la carpeta.
+            {s.last.estimated > 0 && ` ${s.last.estimated} de tus capturas a media mano, con el resultado estimado.`}
             {s.last.review > 0 && ` ${s.last.review} con la etiqueta "revisar".`}
           </p>
           <div className="btn-row">
@@ -66,7 +67,7 @@ export function FolderSection() {
         <p className="muted">Solo funciona en el ordenador, con Chrome o Edge.</p>
       ) : s.folder ? (
         <>
-          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella, y te pide confirmar las capturas de My stats guardadas como «stats».</p>
+          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella, las capturas de pantalla que hiciste a media mano, y te pide confirmar las de My stats guardadas como «stats».</p>
           <div className="btn-row">
             <button type="button" className="btn primary" disabled={s.progress !== null} onClick={() => void (s.needsPermission ? allowFolder() : scanFolder())}>Buscar manos ahora</button>
             <button type="button" className="btn" disabled={s.progress !== null} onClick={connect}>Cambiar carpeta</button>

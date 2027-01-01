@@ -75,6 +75,12 @@ export function isStudy(h: Hand): boolean {
  */
 export const REVIEW_TAG = 'revisar';
 
+/**
+ * Etiqueta que pone la app a las manos sacadas de una captura de pantalla a media mano: se supone que
+ * hice fold justo después, y el resultado es lo que llevaba puesto hasta ahí.
+ */
+export const ESTIMATED_TAG = 'estimada';
+
 /** Etiqueta para los bad beats: el rival llegó con una mano que no debía (pagar un 4bet con T9o) y la suerte lo salvó. */
 export const BAD_BEAT_TAG = 'bad beat';
 

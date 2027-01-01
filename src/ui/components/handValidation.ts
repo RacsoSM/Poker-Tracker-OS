@@ -1,7 +1,7 @@
 import type { Card, Hand, HandValues, Position } from '../../domain/types';
 import type { AllinDraft, HandDraft, PartialCard } from '../../parsers/hand';
 
-import { REVIEW_TAG } from '../../domain/stats';
+import { ESTIMATED_TAG, REVIEW_TAG } from '../../domain/stats';
 
 export { REVIEW_TAG };
 
@@ -28,7 +28,7 @@ export function handStateFromDraft(d: HandDraft): HandFormState {
     heroResultCny: d.heroResultCny, kind: d.kind, allin: d.allin ? { ...d.allin } : { ...EMPTY_ALLIN },
     // Lo que leyó el analizador de las acciones de la captura. Si no pudo, no se supone nada por
     // ver el board completo: queda sin marcar para que lo decida quien guarda la mano.
-    showdown: d.kind === 'allin' || d.showdown === true, tags: '', note: '',
+    showdown: d.kind === 'allin' || d.showdown === true, tags: d.estimated ? ESTIMATED_TAG : '', note: '',
   };
 }
 
@@ -72,5 +72,5 @@ export function toHandValues(s: HandFormState): HandValues | null {
 export function autoHandValues(d: HandDraft): HandValues | null {
   const v = toHandValues(handStateFromDraft(d));
   if (!v) return null;
-  return d.uncertain.length ? { ...v, tags: [REVIEW_TAG] } : v;
+  return d.uncertain.length ? { ...v, tags: [...v.tags, REVIEW_TAG] } : v;
 }

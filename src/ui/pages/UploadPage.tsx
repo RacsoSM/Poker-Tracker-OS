@@ -7,6 +7,7 @@ import { decodeImageFile } from '../../import/decodeImage';
 import { templatesToLearn } from '../../import/learn';
 import { analyzeFile, importedHandDraft, type Analysis, type IncomingFile } from '../../import/pipeline';
 import { manualHandId } from '../../import/syntheticId';
+import { findTwin } from '../../import/twin';
 import { CLIPBOARD_ERRORS, readClipboardImages } from '../../import/clipboard';
 import { takeSharedFiles } from '../../import/shared';
 import { getBrowserEngine } from '../../ocr/loader';
@@ -89,7 +90,7 @@ export function UploadPage() {
         // Las manos no piden confirmación: si se leyó todo se guardan y se pasa a la siguiente.
         // Solo los resúmenes (My stats) y las manos a las que les falta algún dato se revisan.
         if (analysis.kind === 'hand') {
-          if (duplicate) {
+          if (duplicate || (analysis.bytes && (await findTwin(db, analysis.draft)))) {
             batch.current.duplicates++;
             next();
             return;
@@ -97,7 +98,7 @@ export function UploadPage() {
           const values = autoHandValues(analysis.draft);
           if (values) {
             try {
-              await addHand(db, values, { bytes: current.bytes, mime: current.mime, width: analysis.image.width, height: analysis.image.height });
+              await addHand(db, values, { bytes: analysis.bytes ?? current.bytes, mime: current.mime, width: analysis.image.width, height: analysis.image.height });
               batch.current.saved++;
               if (values.tags.includes(REVIEW_TAG)) batch.current.review++;
             } catch (e) {
@@ -265,7 +266,8 @@ export function UploadPage() {
   }
 
   const image = state.status === 'ready' ? state.analysis.image : null;
-  const imageInput = () => ({ bytes: current.bytes, mime: current.mime, width: image!.width, height: image!.height });
+  const cropped = state.status === 'ready' && state.analysis.kind === 'hand' ? state.analysis.bytes : undefined;
+  const imageInput = () => ({ bytes: cropped ?? current.bytes, mime: current.mime, width: image!.width, height: image!.height });
 
   async function saveSummary(v: SummaryValues) {
     if (await saveChunk(v, imageInput())) next();
