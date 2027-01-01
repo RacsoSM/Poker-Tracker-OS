@@ -61,6 +61,14 @@ function saveLedger(l: Ledger) {
   }
 }
 
+/** Cambia solo esos archivos en la lista guardada, que puede haber cambiado desde que se leyó (leer las manos tarda minutos). */
+function markFiles(keys: string[], value: 'done' | 'pending'): Ledger {
+  const ledger = loadLedger();
+  for (const k of keys) ledger[k] = value;
+  saveLedger(ledger);
+  return ledger;
+}
+
 let attached: PtDb | null = null;
 let dir: WatchedDir | null = null;
 let running: Promise<void> | null = null;
@@ -110,12 +118,12 @@ async function scan(db: PtDb, d: WatchedDir): Promise<void> {
       analyzeScreen: async (f) => analyzeScreen(f, await readDeps()),
       toValues: autoHandValues,
       isReview: (v) => v.tags.includes(REVIEW_TAG),
-      onLedger: (l) => { saveLedger(l); set(countPending(files, l)); },
+      onMark: (key, value) => set(countPending(files, markFiles([key], value))),
       onProgress: (done, total) => set({ progress: { done, total } }),
     });
     if (result.saved) set({ last: result });
   } finally {
-    set({ progress: null, ...countPending(files, ledger) });
+    set({ progress: null, ...countPending(files, loadLedger()) });
   }
 }
 
@@ -192,10 +200,18 @@ export async function readPending(kind: PendingKind): Promise<IncomingFile[]> {
   return Promise.all(pendingFiles(await listFiles(dir), loadLedger(), kind).map(readFolderFile));
 }
 
+const nameOf = (key: string) => key.split('|')[0]!;
+const pendingKeys = (ledger: Ledger, kind: PendingKind) => Object.keys(ledger).filter((k) => ledger[k] === 'pending' && isKind(nameOf(k), kind));
+
+/** Una que se guardó o se descartó en el formulario de Subir: no se vuelve a pedir, aunque aún se estén leyendo manos. */
+export function settlePending(key: string): void {
+  const kind: PendingKind = isStatsFile(nameOf(key)) ? 'sessions' : 'hands';
+  const left = pendingKeys(markFiles([key], 'done'), kind).length;
+  set(kind === 'hands' ? { pending: left } : { sessions: left });
+}
+
 export function dismissPending(kind: PendingKind): void {
-  const ledger = loadLedger();
-  for (const [name, s] of Object.entries(ledger)) if (s === 'pending' && isKind(name.split('|')[0]!, kind)) ledger[name] = 'done';
-  saveLedger(ledger);
+  markFiles(pendingKeys(loadLedger(), kind), 'done');
   set(kind === 'hands' ? { pending: 0 } : { sessions: 0 });
 }
 

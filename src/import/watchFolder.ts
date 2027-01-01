@@ -36,6 +36,7 @@ export async function readFolderFile(f: FolderFile): Promise<IncomingFile> {
     lastModified: file.lastModified,
     name: f.name,
     playedAt: file.lastModified,
+    folderKey: fileKey(f),
   };
 }
 
@@ -46,7 +47,8 @@ export interface ImportDeps {
   /** Si el lector falta (sin internet la primera vez), lanza y no se marca ningún archivo. */
   prepare?: () => Promise<unknown>;
   isReview?: (v: HandValues) => boolean;
-  onLedger?: (l: Ledger) => void;
+  /** Apunta un archivo. Solo ese: mientras se leen las manos, los demás se pueden confirmar o descartar en la app. */
+  onMark?: (key: string, state: 'done' | 'pending') => void;
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
 }
@@ -56,7 +58,7 @@ export async function importFolder(db: PtDb, files: FolderFile[], ledger: Ledger
   const mark = (name: string, state: 'done' | 'pending') => {
     if (ledger[name] === state) return;
     ledger[name] = state;
-    deps.onLedger?.(ledger);
+    deps.onMark?.(name, state);
   };
   // Primero se descartan las que ya están guardadas: es rápido, leer una captura tarda segundos.
   const fresh: FolderFile[] = [];
