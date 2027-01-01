@@ -2,7 +2,7 @@ import { formatCard } from './cards';
 import { fmtCny, fmtDay, fmtDuration, fmtMoney, fmtNum, fmtTime, round2 } from './format';
 import { handTagsRequest } from './handTags';
 import { NOTES_HEADER } from './playerNotes';
-import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, isStudy, REVIEW_TAG, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from './stats';
+import { aggregate, allinEv, BAD_BEAT_TAG, BAD_PLAY_TAG, COOLER_TAG, ESTIMATED_TAG, FLIP_TAG, handLuck, isBadPlay, isCooler, isFlip, isStudy, REVIEW_TAG, STUDY_TAG, wentToShowdown, WELL_PLAYED_TAG } from './stats';
 import type { Hand, SessionChunk, Settings } from './types';
 
 const MARK_LABELS: Record<string, string> = {
@@ -15,6 +15,8 @@ const MARK_LABELS: Record<string, string> = {
 };
 
 const REVIEW_WARNING = 'Ojo: la app leyó la captura automáticamente y no estaba segura de algún dato; si algo de lo que te escribo no cuadra con la captura, fíate de la captura.';
+
+const ESTIMATED_WARNING = 'es una captura de pantalla de la mesa a media mano, no la repetición: se ven el bote, las apuestas de esa calle y a quién le tocaba, pero no la acción anterior. Supón que hice fold justo después; el resultado es una estimación de lo que llevaba puesto. Juzga sobre todo esa decisión, no inventes la acción que no se ve y dime si fold era lo correcto.';
 
 /** Importe en ciegas grandes, con signo. */
 function bbs(cny: number, s: Settings, signed = true): string {
@@ -60,7 +62,7 @@ function analysisFormat(s: Settings): string[] {
 export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   const { sb, bb, straddle } = s.stakes;
   const marks = hand.tags.filter((t) => t in MARK_LABELS).map((t) => MARK_LABELS[t]);
-  const otherTags = hand.tags.filter((t) => !(t in MARK_LABELS) && t !== REVIEW_TAG);
+  const otherTags = hand.tags.filter((t) => !(t in MARK_LABELS) && t !== REVIEW_TAG && t !== ESTIMATED_TAG);
   const lines = [
     'Analiza esta mano de póker que jugué. Te adjunto la captura de la repetición de la mano.',
     '',
@@ -79,6 +81,7 @@ export function handAnalysisPrompt(hand: Hand, s: Settings): string {
   if (marks.length) lines.push(`Cómo la clasifiqué: ${marks.join(', ')}.`);
   if (otherTags.length) lines.push(`Etiquetas: ${otherTags.join(', ')}.`);
   if (hand.note) lines.push(`Mi razonamiento: ${hand.note}`);
+  if (hand.tags.includes(ESTIMATED_TAG)) lines.push(`Ojo: ${ESTIMATED_WARNING}`);
   if (hand.tags.includes(REVIEW_TAG)) lines.push(REVIEW_WARNING);
   lines.push(
     '',
@@ -195,6 +198,7 @@ export function dayAnalysisPrompt(day: string, chunks: SessionChunk[], hands: Ha
     : ['No adjunto capturas. Elige de la lista las manos más interesantes y analízalas con los datos que hay; si necesitas la captura de alguna, pídemela por su número.'];
   const notes: string[] = [];
   if (hands.some(isStudy)) notes.push('Las marcadas «quiero estudiarla» son las que más me interesan: analízalas con más detalle.');
+  if (hands.some((h) => h.tags.includes(ESTIMATED_TAG))) notes.push(`Cada mano marcada «${ESTIMATED_TAG}» ${ESTIMATED_WARNING}`);
   if (hands.some((h) => h.tags.includes(REVIEW_TAG))) notes.push('En las de «lectura dudosa» la app no estaba segura de algún dato al leer la captura: si algo no cuadra, fíate de la captura.');
   lines.push(
     '',

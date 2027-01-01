@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatCard } from '../../domain/cards';
-import { isBadBeat, isBadPlay, isCooler, isFlip, isStudy, isWellPlayed } from '../../domain/stats';
+import { ESTIMATED_TAG, isBadBeat, isBadPlay, isCooler, isFlip, isStudy, isWellPlayed } from '../../domain/stats';
 import type { Hand } from '../../domain/types';
 import { signClass } from '../format';
 import { useMoney } from '../money';
@@ -29,6 +29,7 @@ export function HandRow({ hand, list }: { hand: Hand; list?: string[] }) {
           <strong>{hand.heroPosition}</strong>
           {hand.num && <span className="muted"> #{hand.num}</span>}
           {hand.kind === 'allin' && <span className="kind allin">All-in</span>}
+          {hand.tags.includes(ESTIMATED_TAG) && <span className="kind">Estimada</span>}
         </span>
         <span className="muted small">{hand.board.map(formatCard).join(' ') || 'Sin tablero'}</span>
       </span>

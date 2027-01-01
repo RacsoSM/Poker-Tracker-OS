@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { PtDb } from '../db/db';
 import { getSettings, loadTemplates } from '../db/repo';
 import { decodeImageFile } from '../import/decodeImage';
-import { analyzeFile, type IncomingFile } from '../import/pipeline';
-import { fileKey, importFolder, isHandFile, isStatsFile, readFolderFile, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
+import { analyzeFile, analyzeScreen, type IncomingFile } from '../import/pipeline';
+import { fileKey, importFolder, isHandFile, isScreenFile, isStatsFile, readFolderFile, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
 import { getBrowserEngine } from '../ocr/loader';
 import { firstSync } from '../sync/runner';
 import { autoHandValues, REVIEW_TAG } from './components/handValidation';
@@ -71,8 +71,8 @@ async function listFiles(d: WatchedDir): Promise<FolderFile[]> {
   for await (const e of d.values()) {
     if (e.kind !== 'file') continue;
     if (isHandFile(e.name)) out.push({ name: e.name, getFile: () => e.getFile!() });
-    // Las de «My stats» repiten nombre de una sesión a otra: se distinguen también por la fecha.
-    else if (isStatsFile(e.name)) out.push({ name: e.name, key: `${e.name}|${(await e.getFile!()).lastModified}`, getFile: () => e.getFile!() });
+    // Las de «My stats» y las de pantalla pueden repetir nombre: se distinguen también por la fecha.
+    else if (isStatsFile(e.name) || isScreenFile(e.name)) out.push({ name: e.name, key: `${e.name}|${(await e.getFile!()).lastModified}`, getFile: () => e.getFile!() });
   }
   return out;
 }
@@ -99,13 +99,15 @@ async function scan(db: PtDb, d: WatchedDir): Promise<void> {
   }
   const files = await listFiles(d);
   const ledger = loadLedger();
+  const readDeps = async () => {
+    const { heroName, stakes } = await getSettings(db);
+    return { engine: await getBrowserEngine(), decode: decodeImageFile, templates: await loadTemplates(db), heroName, stakes };
+  };
   try {
     const result = await importFolder(db, files, ledger, {
       prepare: getBrowserEngine,
-      analyze: async (f) => {
-        const { heroName, stakes } = await getSettings(db);
-        return analyzeFile(f, { engine: await getBrowserEngine(), decode: decodeImageFile, templates: await loadTemplates(db), heroName, stakes });
-      },
+      analyze: async (f) => analyzeFile(f, await readDeps()),
+      analyzeScreen: async (f) => analyzeScreen(f, await readDeps()),
       toValues: autoHandValues,
       isReview: (v) => v.tags.includes(REVIEW_TAG),
       onLedger: (l) => { saveLedger(l); set(countPending(files, l)); },

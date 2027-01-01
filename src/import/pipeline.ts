@@ -1,13 +1,16 @@
-import type { Stakes } from '../domain/types';
-import type { RGBA } from '../image/rgba';
+import { DEFAULT_SETTINGS, type Stakes } from '../domain/types';
+import { encodePng, type RGBA } from '../image/rgba';
 import { ocrColumns, ocrTable } from '../ocr/columns';
 import type { OcrEngine } from '../ocr/engine';
 import { ocrSummary } from '../ocr/summary';
+import { ocrTableAmounts } from '../ocr/tableShot';
 import { detectKind } from '../parsers/detect';
 import { emptyHandDraft, parseHand, type HandDraft } from '../parsers/hand';
 import { buildHandLayout } from '../parsers/handLayout';
 import type { SummaryDraft } from '../parsers/summary';
+import { tableDraft } from '../parsers/tableShot';
 import type { RankTemplate } from '../vision/glyph';
+import { cropTable, findTable, measureTable } from '../vision/tableShot';
 import { syntheticHandId } from './syntheticId';
 
 /** `playedAt`: cuándo se jugó, si se sabe (las manos de la carpeta vigilada: se descargan al momento de jugarlas). */
@@ -15,7 +18,8 @@ export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: n
 
 export type Analysis =
   | { kind: 'summary'; draft: SummaryDraft; image: RGBA }
-  | { kind: 'hand'; draft: HandDraft; image: RGBA }
+  /** `bytes`: lo que se guarda en vez del archivo, si solo interesa un trozo (la mesa de una captura de pantalla). */
+  | { kind: 'hand'; draft: HandDraft; image: RGBA; bytes?: Uint8Array }
   | { kind: 'unknown'; image: RGBA };
 
 export interface AnalyzeDeps {
@@ -42,8 +46,30 @@ export function importedHandDraft(draft: HandDraft, file: IncomingFile, now: num
   return { ...draft, handId: syntheticHandId(file.bytes), playedAt: file.playedAt ?? now };
 }
 
+/**
+ * Lee una captura de pantalla completa con la mesa abierta; null si no se ve ninguna mano. Solo se
+ * guarda el recorte de la mesa: lo demás de la pantalla no tiene nada que ver con la mano.
+ */
+async function analyzeTable(file: IncomingFile, image: RGBA, deps: AnalyzeDeps): Promise<Analysis | null> {
+  const rect = findTable(image);
+  if (!rect) return null;
+  const crop = cropTable(image, rect);
+  const shot = measureTable(crop);
+  if (!shot) return null;
+  const draft = tableDraft(shot, await ocrTableAmounts(deps.engine, shot.table), deps.templates, deps.stakes ?? DEFAULT_SETTINGS.stakes);
+  return { kind: 'hand', draft: importedHandDraft(draft, file, file.lastModified), image: crop, bytes: encodePng(crop) };
+}
+
+/** Para las capturas de la carpeta que pueden ser de cualquier cosa: si no hay mesa, no se lee nada más de ellas. */
+export async function analyzeScreen(file: IncomingFile, deps: AnalyzeDeps): Promise<Analysis> {
+  const image = await deps.decode(file);
+  return (await analyzeTable(file, image, deps)) ?? { kind: 'unknown', image };
+}
+
 export async function analyzeFile(file: IncomingFile, deps: AnalyzeDeps): Promise<Analysis> {
   const image = await deps.decode(file);
+  const screen = await analyzeTable(file, image, deps);
+  if (screen) return screen;
   const full = await deps.engine.recognize(file.bytes, 'block');
   const kind = detectKind(full);
   if (kind === 'summary') return { kind, draft: await ocrSummary(deps.engine, image, full), image };
