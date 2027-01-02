@@ -91,6 +91,18 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 .stat-card .rating-input input { width: 4.5rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; }
 .stat-card .rating-input input[aria-invalid='true'] { border-color: var(--flag); box-shadow: 0 0 0 1px var(--flag); }
 
+/* Meta de la semana: el total y, debajo, lo jugado cada día. */
+.goal-total .value { font-size: 2rem; line-height: 1.1; }
+.goal-track { height: 14px; border-radius: 7px; background: var(--surface-2); overflow: hidden; }
+.goal-fill { height: 100%; border-radius: inherit; background: var(--accent); }
+.goal.done .goal-fill { background: var(--pos); }
+.goal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; text-align: center; }
+.goal-days .goal-track { height: 6px; margin: 4px 0; }
+.goal-days .value { font-size: 0.95rem; white-space: nowrap; }
+.goal-days .today .muted { color: var(--accent); font-weight: 600; }
+.goal-edit { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.goal-edit .field { flex: 1 1 140px; max-width: 240px; }
+
 /* Lo ganado o perdido por etiqueta: una fila por etiqueta. */
 .tag-row { display: flex; align-items: center; gap: 12px; min-height: 46px; }
 .tag-row + .tag-row { border-top: 1px solid var(--border); }

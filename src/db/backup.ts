@@ -16,6 +16,8 @@ const settingsZ = z.object({
   // Las copias anteriores no traen la moneda de visualización.
   displayCurrency: z.enum(['CNY', 'USD']).default('CNY'), cnyPerUsd: z.number().positive().default(6.69),
   dayCutoffHour: z.number().int().min(0).max(23), lastBackupAt: z.number().nullable(),
+  // Ni la meta semanal.
+  weeklyGoalHours: z.number().positive().max(168).default(28),
 });
 const chunkZ = z.object({
   id: z.string(), startedAt: z.number(), resultCny: z.number(), hands: z.number().int().nonnegative(),

@@ -20,6 +20,8 @@ export interface Settings {
   cnyPerUsd: number;
   dayCutoffHour: number;
   lastBackupAt: number | null;
+  /** Horas de juego que quiero hacer cada semana, de lunes a domingo. */
+  weeklyGoalHours: number;
 }
 
 export interface SessionChunk {
@@ -102,6 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cnyPerUsd: 6.69,
   dayCutoffHour: 6,
   lastBackupAt: null,
+  weeklyGoalHours: 28,
 };
 
 export const POSITIONS: Position[] = ['UTG', 'UTG+1', 'MP', 'HJ', 'CO', 'BTN', 'SB', 'BB'];

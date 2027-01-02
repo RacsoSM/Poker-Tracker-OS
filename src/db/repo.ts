@@ -26,6 +26,8 @@ export async function getSettings(db: PtDb): Promise<Settings> {
     displayCurrency: row.displayCurrency ?? DEFAULT_SETTINGS.displayCurrency,
     cnyPerUsd: row.cnyPerUsd ?? DEFAULT_SETTINGS.cnyPerUsd,
     dayCutoffHour: row.dayCutoffHour, lastBackupAt: row.lastBackupAt,
+    // Ajustes guardados antes de existir la meta semanal.
+    weeklyGoalHours: row.weeklyGoalHours ?? DEFAULT_SETTINGS.weeklyGoalHours,
   };
 }
 
