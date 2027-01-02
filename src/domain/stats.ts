@@ -212,6 +212,27 @@ export function inRange(day: string, range: { from: string; to: string } | null)
   return !range || (day >= range.from && day <= range.to);
 }
 
+export interface WeekProgress {
+  /** Los siete días, de lunes a domingo, con lo jugado en cada uno. */
+  days: { day: string; durationSec: number }[];
+  durationSec: number;
+  hands: number;
+}
+
+/** Lo jugado según las sesiones de "My stats" en la semana (de lunes a domingo) en la que cae `today`. */
+export function weekProgress(chunks: SessionChunk[], today: string, cutoffHour: number): WeekProgress {
+  const range = periodRange({ kind: 'week' }, today)!;
+  const days = Array.from({ length: 7 }, (_, i) => ({ day: dayKey(addDays(parseDay(range.from), i)), durationSec: 0 }));
+  let hands = 0;
+  for (const c of chunks) {
+    const d = days.find((x) => x.day === playingDay(c.startedAt, cutoffHour));
+    if (!d) continue;
+    d.durationSec += c.durationSec;
+    hands += c.hands;
+  }
+  return { days, durationSec: sum(days.map((d) => d.durationSec)), hands };
+}
+
 // cum: lo ganado (línea verde). sd: lo ganado en manos con showdown (azul). nsd: el resto, sin showdown (roja).
 // ev: lo ganado quitando la suerte de los all-ins (naranja).
 export function cumulativeResult(days: DayStats[]): { day: string; cum: number; sd: number; nsd: number; ev: number }[] {

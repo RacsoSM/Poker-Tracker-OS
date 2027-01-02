@@ -32,6 +32,11 @@ export function fmtDuration(sec: number): string {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
+/** Horas con un decimal como mucho, sin redondear hacia arriba: 27 h 59 min no son todavía 28 h. */
+export function fmtHours(sec: number): string {
+  return `${Math.floor(sec / 360) / 10} h`;
+}
+
 export function fmtNum(n: number | null, digits = 1): string {
   return n === null ? '—' : n.toFixed(digits);
 }

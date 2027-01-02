@@ -11,6 +11,7 @@ import { PeriodFilter } from '../components/PeriodFilter';
 import { RecentDays } from '../components/RecentDays';
 import { StartingHandsSection } from '../components/StartingHandsSection';
 import { StatStrip, TagPanel } from '../components/StatCards';
+import { WeeklyGoal } from '../components/WeeklyGoal';
 import { signClass } from '../format';
 import { useMoney } from '../money';
 import { usePeriodData } from './DaysPage';
@@ -48,6 +49,7 @@ export function ChartsPage() {
   return (
     <section className="page">
       <PageHead title="Gráficas"><PeriodFilter value={period} onChange={setPeriod} /></PageHead>
+      <WeeklyGoal chunks={d.allChunks} settings={d.settings} />
       <StatStrip stats={stats} />
 
       <div className="dash">
