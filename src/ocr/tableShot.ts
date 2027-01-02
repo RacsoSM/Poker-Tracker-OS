@@ -4,6 +4,14 @@ import type { OcrEngine } from './engine';
 
 const SCALES = [2, 3];
 const AMOUNT = /(\d+(?:[.,]\d+)?)\s*(?:BB|B8|8B|88)/i;
+// A veces junta «BB» en una sola letra, que sale como B o como un 8: «20 BB» se lee «208». Si el
+// número era otro, la suma no cuadra con el «Total pot» y la mano queda para revisar.
+const SQUEEZED = /(\d+(?:[.,]\d+)?)\s*[B8]$/i;
+
+export function parseAmount(line: string): number | undefined {
+  const m = AMOUNT.exec(line) ?? SQUEEZED.exec(line.trim());
+  return m ? Number(m[1].replace(',', '.')) : undefined;
+}
 
 /** Importes de la mesa en ciegas grandes. Falta el que no está a la vista o no se pudo leer. */
 export type TableAmounts = Partial<Record<TextBox, number>>;
@@ -53,8 +61,8 @@ export async function ocrTableAmounts(engine: OcrEngine, table: RGBA): Promise<T
         .sort((a, b) => a.x0 - b.x0)
         .map((w) => w.text)
         .join(' ');
-      const m = AMOUNT.exec(line);
-      if (m) out[name] = Number(m[1].replace(',', '.'));
+      const amount = parseAmount(line);
+      if (amount !== undefined) out[name] = amount;
     });
     readings.push(out);
   }
