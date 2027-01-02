@@ -104,6 +104,29 @@ describe('carpeta de manos', () => {
       expect((await db.images.toArray()).map((i) => [...i.bytes])).toEqual([[7]]);
     });
 
+    it('la que enseña My stats espera a que se confirme, y no se pregunta por una sesión ya guardada', async () => {
+      const db = newDb();
+      const summary = (uncertain: string[] = []) => ({
+        ...deps(),
+        analyzeScreen: vi.fn(async () => ({ kind: 'summary', draft: { resultCny: 150.06, hands: 17, durationSec: 198, uncertain }, image: { width: 1, height: 1, data: new Uint8Array(4) }, bytes: new Uint8Array([7]) }) as unknown as Analysis),
+      });
+      const ledger: Ledger = {};
+      const d = summary();
+      expect((await importFolder(db, [shot(36, 1000)], ledger, d)).saved).toBe(0);
+      await importFolder(db, [shot(36, 1000)], ledger, d);
+      expect(ledger).toEqual({ 'Screenshot (36).png|1000': 'session' });
+      expect(d.analyzeScreen).toHaveBeenCalledTimes(1);
+      // La misma sesión guardada desde otro archivo, como `stats`.
+      await addChunk(db, { startedAt: 5000, resultCny: 150.06, hands: 17, durationSec: 198, stakes: { sb: 1, bb: 2, straddle: 4, gameType: 'fast' } });
+      const again: Ledger = {};
+      await importFolder(db, [shot(36, 1000)], again, d);
+      expect(Object.values(again)).toEqual(['done']);
+      // Con una lectura dudosa se pregunta.
+      const unsure: Ledger = {};
+      await importFolder(db, [shot(36, 1000)], unsure, summary(['hands']));
+      expect(Object.values(unsure)).toEqual(['session']);
+    });
+
     it('se salta la mano que WPT sí dejó guardar, aunque su archivo sea posterior', async () => {
       const db = newDb();
       const r = await importFolder(db, [shot(5, 60_000), file(1, 400_000)], {}, screen(() => ({})));
