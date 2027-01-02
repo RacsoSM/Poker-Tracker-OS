@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -83,6 +83,39 @@ describe('calificación según las manos', () => {
     await userEvent.type(input, '9');
     expect(screen.getByRole('alert')).toBeInTheDocument();
     await waitFor(async () => expect(await db.dayRatings.count()).toBe(0));
+  });
+});
+
+describe('filtrar las manos por etiqueta', () => {
+  const rows = () => [...document.querySelectorAll('.hand-row')].map((r) => r.getAttribute('href'));
+
+  it('al tocar una etiqueta deja solo sus manos, y al volver a tocarla o con «Ver todas» salen todas', async () => {
+    const { db } = await open();
+    const add = (min: number, tags: string[]) => addHand(db, {
+      handId: `f${min}`, playedAt: new Date(2026, 11, 23, 21, min).getTime(), heroPosition: 'BTN',
+      heroCards: [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }], board: [], heroResultCny: 10, kind: 'study', tags,
+    });
+    const flip1 = await add(1, ['flip']);
+    const cooler = await add(2, ['cooler']);
+    const flip2 = await add(3, ['bien jugada', 'flip']);
+    const all = [flip1, cooler, flip2].map((h) => `/manos/${h.id}`);
+    await waitFor(() => expect(rows()).toEqual(all));
+    const flips = screen.getByRole('button', { name: /^Flips/ });
+    await userEvent.click(flips);
+    await waitFor(() => expect(rows()).toEqual([all[0], all[2]]));
+    expect(flips).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Flips (2 de 3 manos)' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Coolers/ }));
+    await waitFor(() => expect(rows()).toEqual([all[1]]));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver todas' }));
+    await waitFor(() => expect(rows()).toEqual(all));
+    await userEvent.click(flips);
+    await userEvent.click(flips);
+    await waitFor(() => expect(rows()).toEqual(all));
+    // Sin manos de ese tipo no hay nada que filtrar.
+    const badBeats = screen.getByRole('button', { name: /^Bad beats/ });
+    expect(within(badBeats).getByText('0 manos')).toBeInTheDocument();
+    expect(badBeats).toBeDisabled();
   });
 });
 
