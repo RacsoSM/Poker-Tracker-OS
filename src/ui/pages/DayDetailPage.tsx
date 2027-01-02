@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useDb } from '../../db/context';
 import { deleteChunk, updateChunk } from '../../db/repo';
 import { fmtDay, fmtDuration, fmtTime } from '../../domain/format';
@@ -12,7 +12,7 @@ import { DayRatingCard } from '../components/DayRatingCard';
 import { HandRow } from '../components/HandRow';
 import { PasteReplyForm } from '../components/PasteReplyForm';
 import { ImageThumb } from '../components/ImageThumb';
-import { StatStrip, TagPanel } from '../components/StatCards';
+import { StatStrip, TAG_LABELS, TagPanel } from '../components/StatCards';
 import { PageHead } from '../components/PageHead';
 import { SummaryForm } from '../components/SummaryForm';
 import { useSettings, useStoredImageUrl } from '../hooks';
@@ -153,18 +153,34 @@ export function DayDetailPage() {
   const db = useDb();
   const settings = useSettings();
   const data = useLiveQuery(async () => ({ chunks: await db.chunks.toArray(), hands: await db.hands.toArray() }), [db]);
+  // La etiqueta elegida va en la dirección: al volver de una mano, la lista sigue filtrada.
+  const [params, setParams] = useSearchParams();
+  const param = params.get('etiqueta');
+  const tag = param && Object.hasOwn(TAG_LABELS, param) ? param : undefined;
+  const handsTitle = useRef<HTMLHeadingElement>(null);
+  const goToHands = useRef(false);
+  useEffect(() => {
+    // La lista queda lejos del panel: al elegir una etiqueta se baja hasta ella, ya filtrada.
+    if (goToHands.current) handsTitle.current?.scrollIntoView?.({ behavior: 'smooth' });
+    goToHands.current = false;
+  }, [tag]);
+  const selectTag = (next: string | undefined) => {
+    goToHands.current = next !== undefined;
+    setParams(next ? { etiqueta: next } : {}, { replace: true });
+  };
   if (!settings || !data) return <p className="muted page">Cargando…</p>;
   const cutoff = settings.dayCutoffHour;
   const chunks = data.chunks.filter((c) => playingDay(c.startedAt, cutoff) === day).sort((a, b) => a.startedAt - b.startedAt);
   const hands = data.hands.filter((h) => playingDay(h.playedAt, cutoff) === day).sort((a, b) => a.playedAt - b.playedAt);
-  const ids = hands.map((h) => h.id);
+  const shown = tag ? hands.filter((h) => h.tags.includes(tag)) : hands;
+  const ids = shown.map((h) => h.id);
   const stats = aggregate(chunks, hands);
   return (
     <section className="page">
       <PageHead title={fmtDay(day)} />
       <StatStrip stats={stats} rating={<DayRatingCard key={day} day={day} hands={hands} stats={stats} stakes={settings.stakes} />} />
       <div className="dash halves">
-        <TagPanel stats={stats} />
+        <TagPanel stats={stats} selected={tag} onSelect={selectTag} />
         {hands.length > 0 && (
           <section className="panel">
             <h2>Análisis con IA</h2>
@@ -175,8 +191,11 @@ export function DayDetailPage() {
       </div>
       <h2>Tramos ({chunks.length})</h2>
       <div className="list">{chunks.map((c) => <ChunkItem key={c.id} chunk={c} />)}</div>
-      <h2>Manos ({hands.length})</h2>
-      <div className="hand-list">{hands.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
+      <div className="hands-head">
+        <h2 ref={handsTitle}>{tag ? `${TAG_LABELS[tag]} (${shown.length} de ${hands.length} manos)` : `Manos (${hands.length})`}</h2>
+        {tag && <button type="button" className="btn" onClick={() => selectTag(undefined)}>Ver todas</button>}
+      </div>
+      <div className="hand-list">{shown.map((h) => <HandRow key={h.id} hand={h} list={ids} />)}</div>
     </section>
   );
 }

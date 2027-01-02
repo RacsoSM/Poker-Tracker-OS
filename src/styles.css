@@ -108,6 +108,12 @@ h3 { font-size: 1rem; margin: 12px 0 4px; }
 .tag-row + .tag-row { border-top: 1px solid var(--border); }
 .tag-row .tag-name { flex: 1; min-width: 0; font-weight: 500; }
 .tag-row .value { min-width: 88px; text-align: right; font-size: 1.35rem; }
+button.tag-row { width: 100%; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.tag-row:disabled { cursor: default; opacity: 0.6; }
+button.tag-row:hover:enabled { background: var(--surface-2); }
+button.tag-row[aria-pressed='true'] { background: var(--selected); }
+.hands-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; max-width: 1100px; margin-top: 12px; }
+.hands-head h2 { scroll-margin-top: 20px; }
 .tag-icon { display: inline-flex; color: var(--muted); }
 .tag-help { margin: 0; }
 
