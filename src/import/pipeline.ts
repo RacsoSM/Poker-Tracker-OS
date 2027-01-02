@@ -10,6 +10,7 @@ import { buildHandLayout } from '../parsers/handLayout';
 import type { SummaryDraft } from '../parsers/summary';
 import { tableDraft } from '../parsers/tableShot';
 import type { RankTemplate } from '../vision/glyph';
+import { findStatsPanel } from '../vision/statsPanel';
 import { cropTable, findTable, measureTable } from '../vision/tableShot';
 import { syntheticHandId } from './syntheticId';
 
@@ -18,8 +19,8 @@ import { syntheticHandId } from './syntheticId';
 export interface IncomingFile { bytes: Uint8Array; mime: string; lastModified: number; name: string; playedAt?: number; folderKey?: string }
 
 export type Analysis =
-  | { kind: 'summary'; draft: SummaryDraft; image: RGBA }
-  /** `bytes`: lo que se guarda en vez del archivo, si solo interesa un trozo (la mesa de una captura de pantalla). */
+  /** `bytes`: lo que se guarda en vez del archivo, si solo interesa un trozo (la mesa o el recuadro de My stats de una captura de pantalla). */
+  | { kind: 'summary'; draft: SummaryDraft; image: RGBA; bytes?: Uint8Array }
   | { kind: 'hand'; draft: HandDraft; image: RGBA; bytes?: Uint8Array }
   | { kind: 'unknown'; image: RGBA };
 
@@ -48,13 +49,20 @@ export function importedHandDraft(draft: HandDraft, file: IncomingFile, now: num
 }
 
 /**
- * Lee una captura de pantalla completa con la mesa abierta; null si no se ve ninguna mano. Solo se
- * guarda el recorte de la mesa: lo demás de la pantalla no tiene nada que ver con la mano.
+ * Lee una captura de pantalla completa con la mesa abierta; null si no se ve ni una mano ni «My stats».
+ * Solo se guarda el recorte: lo demás de la pantalla no tiene nada que ver con la partida.
  */
 async function analyzeTable(file: IncomingFile, image: RGBA, deps: AnalyzeDeps): Promise<Analysis | null> {
   const rect = findTable(image);
   if (!rect) return null;
   const crop = cropTable(image, rect);
+  const panel = findStatsPanel(crop);
+  if (panel) {
+    const image = cropTable(crop, { ...panel, left: 0, right: crop.width - 1 });
+    const bytes = encodePng(image);
+    const full = await deps.engine.recognize(bytes, 'block');
+    if (detectKind(full) === 'summary') return { kind: 'summary', draft: await ocrSummary(deps.engine, image, full), image, bytes };
+  }
   const shot = measureTable(crop);
   if (!shot) return null;
   const draft = tableDraft(shot, await ocrTableAmounts(deps.engine, shot.table), deps.templates, deps.stakes ?? DEFAULT_SETTINGS.stakes);

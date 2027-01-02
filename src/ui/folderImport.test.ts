@@ -7,8 +7,9 @@ import { PtDb } from '../db/db';
 import type { Analysis } from '../import/pipeline';
 
 let release: () => void = () => {};
+const analyzeScreen = vi.fn(async () => ({ kind: 'summary', draft: { resultCny: 1, hands: 1, durationSec: 1, uncertain: [] }, image: { width: 1, height: 1, data: new Uint8Array(4) } }));
 const analyzeFile = vi.fn(() => new Promise<Analysis>((r) => { release = () => r({ kind: 'unknown' } as Analysis); }));
-vi.mock('../import/pipeline', () => ({ analyzeFile: () => analyzeFile(), analyzeScreen: vi.fn() }));
+vi.mock('../import/pipeline', () => ({ analyzeFile: () => analyzeFile(), analyzeScreen: () => analyzeScreen() }));
 vi.mock('../ocr/loader', () => ({ getBrowserEngine: async () => ({}) }));
 vi.mock('../sync/runner', () => ({ firstSync: async () => true }));
 vi.mock('./saveToFolder', () => ({ canPickFolder: () => true, withStore: async () => undefined }));
@@ -38,5 +39,21 @@ it.each([
   expect(result.current).toMatchObject({ sessions: 0, pending: 1 });
   await act(() => scanFolder());
   expect(result.current.sessions).toBe(0);
+  detach();
+});
+
+it('una captura de pantalla con My stats se pide con las sesiones, no con las manos', async () => {
+  const detach = attachFolderImport(new PtDb(`t-${crypto.randomUUID()}`));
+  const dir = { name: 'WPT', async *values() { yield entry('Screenshot (36).png', 3); }, queryPermission: async () => 'granted' };
+  Object.assign(window, { showDirectoryPicker: async () => dir });
+  const { result } = renderHook(() => useFolderImport());
+  await act(() => connectFolder());
+  expect(result.current).toMatchObject({ sessions: 1, pending: 0 });
+  const [f] = await readPending('sessions');
+  await act(async () => settlePending(f!.folderKey!));
+  expect(result.current).toMatchObject({ sessions: 0, pending: 0 });
+  await act(() => scanFolder());
+  expect(result.current.sessions).toBe(0);
+  expect(analyzeScreen).toHaveBeenCalledTimes(1);
   detach();
 });

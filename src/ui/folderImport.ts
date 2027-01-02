@@ -3,7 +3,7 @@ import type { PtDb } from '../db/db';
 import { getSettings, loadTemplates } from '../db/repo';
 import { decodeImageFile } from '../import/decodeImage';
 import { analyzeFile, analyzeScreen, type IncomingFile } from '../import/pipeline';
-import { fileKey, importFolder, isHandFile, isScreenFile, isStatsFile, readFolderFile, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
+import { fileKey, importFolder, isHandFile, isScreenFile, isStatsFile, readFolderFile, type FileState, type FolderFile, type FolderResult, type Ledger } from '../import/watchFolder';
 import { getBrowserEngine } from '../ocr/loader';
 import { firstSync } from '../sync/runner';
 import { autoHandValues, REVIEW_TAG } from './components/handValidation';
@@ -62,7 +62,7 @@ function saveLedger(l: Ledger) {
 }
 
 /** Cambia solo esos archivos en la lista guardada, que puede haber cambiado desde que se leyó (leer las manos tarda minutos). */
-function markFiles(keys: string[], value: 'done' | 'pending'): Ledger {
+function markFiles(keys: string[], value: FileState): Ledger {
   const ledger = loadLedger();
   for (const k of keys) ledger[k] = value;
   saveLedger(ledger);
@@ -86,8 +86,12 @@ async function listFiles(d: WatchedDir): Promise<FolderFile[]> {
 }
 
 export type PendingKind = 'hands' | 'sessions';
-const isKind = (name: string, kind: PendingKind) => isStatsFile(name) === (kind === 'sessions');
-const pendingFiles = (files: FolderFile[], ledger: Ledger, kind: PendingKind) => files.filter((f) => ledger[fileKey(f)] === 'pending' && isKind(f.name, kind));
+/** De qué hay que pedir confirmación, o null si el archivo no espera nada. */
+const waiting = (name: string, state: FileState | undefined): PendingKind | null => {
+  if (state === 'session' || (state === 'pending' && isStatsFile(name))) return 'sessions';
+  return state === 'pending' ? 'hands' : null;
+};
+const pendingFiles = (files: FolderFile[], ledger: Ledger, kind: PendingKind) => files.filter((f) => waiting(f.name, ledger[fileKey(f)]) === kind);
 const countPending = (files: FolderFile[], ledger: Ledger) =>
   ({ pending: pendingFiles(files, ledger, 'hands').length, sessions: pendingFiles(files, ledger, 'sessions').length });
 
@@ -201,13 +205,12 @@ export async function readPending(kind: PendingKind): Promise<IncomingFile[]> {
 }
 
 const nameOf = (key: string) => key.split('|')[0]!;
-const pendingKeys = (ledger: Ledger, kind: PendingKind) => Object.keys(ledger).filter((k) => ledger[k] === 'pending' && isKind(nameOf(k), kind));
+const pendingKeys = (ledger: Ledger, kind: PendingKind) => Object.keys(ledger).filter((k) => waiting(nameOf(k), ledger[k]) === kind);
 
 /** Una que se guardó o se descartó en el formulario de Subir: no se vuelve a pedir, aunque aún se estén leyendo manos. */
 export function settlePending(key: string): void {
-  const kind: PendingKind = isStatsFile(nameOf(key)) ? 'sessions' : 'hands';
-  const left = pendingKeys(markFiles([key], 'done'), kind).length;
-  set(kind === 'hands' ? { pending: left } : { sessions: left });
+  const ledger = markFiles([key], 'done');
+  set({ pending: pendingKeys(ledger, 'hands').length, sessions: pendingKeys(ledger, 'sessions').length });
 }
 
 export function dismissPending(kind: PendingKind): void {

@@ -67,7 +67,7 @@ export function FolderSection() {
         <p className="muted">Solo funciona en el ordenador, con Chrome o Edge.</p>
       ) : s.folder ? (
         <>
-          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella, las capturas de pantalla que hiciste a media mano, y te pide confirmar las de My stats guardadas como «stats».</p>
+          <p className="muted">Conectada a «{s.folder}». Al abrir la app entran solas las manos nuevas que haya en ella, las capturas de pantalla que hiciste a media mano, y te pide confirmar las de My stats, guardadas como «stats» o en una captura de pantalla completa.</p>
           <div className="btn-row">
             <button type="button" className="btn primary" disabled={s.progress !== null} onClick={() => void (s.needsPermission ? allowFolder() : scanFolder())}>Buscar manos ahora</button>
             <button type="button" className="btn" disabled={s.progress !== null} onClick={connect}>Cambiar carpeta</button>

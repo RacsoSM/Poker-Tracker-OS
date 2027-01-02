@@ -8,6 +8,7 @@ import { templatesToLearn } from '../../import/learn';
 import { analyzeFile, importedHandDraft, type Analysis, type IncomingFile } from '../../import/pipeline';
 import { manualHandId } from '../../import/syntheticId';
 import { findTwin } from '../../import/twin';
+import { isSavedSession } from '../../import/watchFolder';
 import { CLIPBOARD_ERRORS, readClipboardImages } from '../../import/clipboard';
 import { takeSharedFiles } from '../../import/shared';
 import { getBrowserEngine } from '../../ocr/loader';
@@ -49,7 +50,9 @@ export function UploadPage() {
   const batch = useRef<AutoBatch>({ ...EMPTY_BATCH });
   const [finished, setFinished] = useState<AutoBatch | null>(null);
   const current = queue[index];
-  const previewUrl = useObjectUrl(current?.bytes, current?.mime);
+  // De una captura de pantalla completa se enseña y se guarda solo el recorte.
+  const cropped = state.status === 'ready' && state.analysis.kind !== 'unknown' ? state.analysis.bytes : undefined;
+  const previewUrl = useObjectUrl(cropped ?? current?.bytes, current?.mime);
   const heroName = settings?.heroName;
 
   useEffect(() => {
@@ -109,7 +112,12 @@ export function UploadPage() {
             return;
           }
         }
-        setState({ status: 'ready', analysis });
+        // La misma sesión puede estar en dos archivos: como `stats` y en una captura de pantalla.
+        if (analysis.kind === 'summary' && current.folderKey && (await isSavedSession(db, analysis))) {
+          if (!cancelled) next();
+          return;
+        }
+        if (!cancelled) setState({ status: 'ready', analysis });
       } catch (e) {
         if (!cancelled) setState({ status: 'error', message: e instanceof Error ? e.message : String(e) });
       }
@@ -268,7 +276,6 @@ export function UploadPage() {
   }
 
   const image = state.status === 'ready' ? state.analysis.image : null;
-  const cropped = state.status === 'ready' && state.analysis.kind === 'hand' ? state.analysis.bytes : undefined;
   const imageInput = () => ({ bytes: cropped ?? current.bytes, mime: current.mime, width: image!.width, height: image!.height });
 
   async function saveSummary(v: SummaryValues) {
